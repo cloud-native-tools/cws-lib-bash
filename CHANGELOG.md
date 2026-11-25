@@ -23,6 +23,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Removed
 
 ### Fixed
+- `ah_install`/`specify_install` clone fallback now logs the full source URL, elapsed time, git exit code and stderr tail, and runs clone with `GIT_TERMINAL_PROMPT=0` so a private or missing mirror fails fast instead of blocking on an invisible credential prompt
 - Hardened `git_switch` so repositories with submodules can switch branch/tag cleanly after stale submodule metadata is removed, and added regression coverage for this flow
 
 ### Security

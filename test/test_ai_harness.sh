@@ -7,6 +7,10 @@
 # shellcheck disable=SC1091
 source "$(dirname "${BASH_SOURCE[0]}")/../bin/cws_bash_test"
 # shellcheck disable=SC1091
+source "$(dirname "${BASH_SOURCE[0]}")/../profile.d/00_vars.sh"
+# shellcheck disable=SC1091
+source "$(dirname "${BASH_SOURCE[0]}")/../profile.d/02_utils.sh"
+# shellcheck disable=SC1091
 source "$(dirname "${BASH_SOURCE[0]}")/../scripts/313_ai_harness.sh"
 # shellcheck disable=SC1091
 source "$(dirname "${BASH_SOURCE[0]}")/../scripts/313_specify.sh"
@@ -60,6 +64,32 @@ fi
 assert_eq "0" "${install_rc}" "ah_install should delegate without uv"
 assert_contains "$(cat "${INSTALL_LOG}")" "--python /fake/python" \
   "ah_install must forward its arguments to install.sh"
+
+# --- clone fallback: fail fast, print URL and git stderr -------------------
+unset AI_HARNESS_INSTALL_SH
+GIT_LOG="${STUB_DIR}/git.log"
+: > "${GIT_LOG}"
+export GIT_LOG
+
+function net_ping() { return 0; }
+function git() {
+  printf 'prompt=%s\n' "${GIT_TERMINAL_PROMPT:-unset}" >> "${GIT_LOG:?}"
+  printf "fatal: could not read Username for 'https://gitee.com': terminal prompts disabled\n" >&2
+  return 128
+}
+
+if clone_out=$(ah_install 2>&1); then
+  clone_rc=0
+else
+  clone_rc=$?
+fi
+assert_eq "1" "${clone_rc}" "ah_install must fail when every source fails"
+assert_contains "${clone_out}" "https://gitee.com/cloud-native-ai/ai-harness.git" \
+  "clone attempts must log the full source URL"
+assert_contains "${clone_out}" "could not read Username" \
+  "clone stderr detail must be logged"
+assert_contains "$(cat "${GIT_LOG}")" "prompt=0" \
+  "clone must disable interactive credential prompts"
 
 # --- ah_uninstall never removes the Spec Kit package -----------------------
 ah_uninstall >/dev/null 2>&1

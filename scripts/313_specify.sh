@@ -103,17 +103,30 @@ function specify_install() {
       branch="${branch%%|*}"
       hostname="${entry##*|}"
 
-      log info "Trying to fetch install.sh from: ${hostname}"
+      log info "Trying to fetch install.sh from: ${hostname} (${url}, branch: ${branch})"
       if ! net_ping "${hostname}"; then
         log warn "Network connectivity to ${hostname} failed, skipping this source"
         continue
       fi
-      if git clone --depth 1 --branch "${branch}" "${url}" "${tmp_dir}/spec-kit" >/dev/null 2>&1; then
+
+      local clone_log="${tmp_dir}/clone-${hostname}.log"
+      local started=${SECONDS}
+      # Unattended by design: a private or missing fallback repo would
+      # otherwise make git wait on an invisible credential prompt and hang.
+      if GIT_TERMINAL_PROMPT=0 git clone --depth 1 --branch "${branch}" "${url}" "${tmp_dir}/spec-kit" >"${clone_log}" 2>&1; then
         cloned=true
-        log notice "Fetched spec-kit checkout from ${hostname}"
+        log notice "Fetched spec-kit checkout from ${hostname} in $((SECONDS - started))s"
         break
+      else
+        local rc=$?
+        log warn "Clone from ${hostname} failed (exit ${rc}, $((SECONDS - started))s), trying next source..."
+        if [[ -s "${clone_log}" ]]; then
+          local line
+          while IFS= read -r line; do
+            log warn "  git: ${line}"
+          done < <(tail -n 5 "${clone_log}")
+        fi
       fi
-      log warn "Clone from ${hostname} failed, trying next source..."
     done
 
     if [[ "${cloned}" != true ]]; then
