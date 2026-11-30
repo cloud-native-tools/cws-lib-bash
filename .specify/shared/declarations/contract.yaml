@@ -72,6 +72,10 @@ executor-enumeration-roots: .specify/shared/declarations/facts/executor-enumerat
 concurrency-contract: .specify/shared/declarations/facts/concurrency-contract.yaml
 coordinator-dispatch-verdict: .specify/shared/declarations/facts/coordinator-dispatch-verdict.yaml
 
+# Feature 105 (runtime-store-layout), contract `contracts/store-layout.contract.md` C-6: the store
+# roster is registered before any consumer reads it. Append-only, same shape as the 093 block above.
+runtime-store-layout: .specify/shared/declarations/facts/runtime-store-layout.yaml
+
 # Feature 094, contract `contracts/command-family-and-declarations.md` C-83 / C-84 / C-85
 # — the two facts registered before any consumer reads them. One entry per fact:
 # `subset_id` names the grammar the fact file is written in, `value_domain` the closed
@@ -95,3 +99,12 @@ registered_facts:
       - boundary
       - on_direct
       - on_handoff
+
+# Feature 110 (context management), contract `contracts/declarations-and-domains.contract.md`
+# C-010: the four context value-domain facts are registered before any consumer reads them.
+# Append-only flat block, same shape as the 093 / 105 blocks above; every existing key stays
+# untouched. The owner document owns the meanings; these facts own the machine domains.
+context-categories: .specify/shared/declarations/facts/context-categories.yaml
+context-layers: .specify/shared/declarations/facts/context-layers.yaml
+context-forms: .specify/shared/declarations/facts/context-forms.yaml
+context-classes: .specify/shared/declarations/facts/context-classes.yaml

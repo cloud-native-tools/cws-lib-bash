@@ -1,17 +1,27 @@
 #!/usr/bin/env python3
-"""Goal definition engine for `/speckit.goal` (requirement 037, Feature 041).
+"""Definition engine for two layers — the Anchor layer and the action-level Goal layer
+(101, FR-032).
 
-The command owns the interaction; this engine owns the deterministic parts —
+The commands own the interaction; this engine owns the deterministic parts —
 identity grammar, the three-part structure, the lifecycle table, change history,
 and anchoring enumeration. Fixed rules belong in a program, not in a model
 (Constitution Principle XII / token-efficiency Program-First).
 
-A Goal is composed of exactly three parts: objective narrative, zero-or-more
-verifiable success criteria, and lifecycle state. Identity is the directory name;
-timestamps are change-traceability metadata, never a fourth part.
+Two layers, one schema, one writer:
+  Anchor layer  `.specify/anchoring/<slug>/anchor.md` — long-horizon project
+                objective; `/speckit.anchor` owns it (create/status/objective/
+                criteria/migrate, and the Targets mechanism).
+  Goal layer    `.specify/goals/<slug>/goal.md` — short-horizon, action-level
+                guidance; `/speckit.goal` owns it (goal-create/goal-list/
+                goal-view/goal-modify/goal-status). No Targets, no team binding.
 
-Concept authority: .specify/shared/definitions/goal-definitions.md (read-only).
-File contract:  .specify/specs/037-goal-registry/contracts/goal-definition.contract.md
+Each definition is composed of exactly three parts: an outcome/guidance narrative,
+zero-or-more verifiable criteria, and lifecycle state. Identity is the directory
+name; timestamps are change-traceability metadata, never a fourth part.
+
+Concept authority: .specify/shared/definitions/anchor-definitions.md (Anchor layer),
+.specify/shared/definitions/goal-definitions.md (action-level Goal layer) — read-only.
+File contract:  .specify/specs/101-anchor-goal-realignment/contracts/goal-engine.contract.md
 
 Actions, grouped by whether they write:
 
@@ -23,6 +33,7 @@ Read group (zero writes):
   run-checks      <team-slug> [--target T-nnn | <goal-slug>.T-nnn]
   binding         <goal|teams> <slug>
   command-family  --command <name>      (094: family verdict from the declared class)
+  command-mode    --command <anchor|goal> --mode <mode>   (101: mode membership, zero writes)
   handoff-decision --tasks <path>       (094: direct | handoff from the declared threshold)
   probe-residual  (094: enumerate the spec-local goal/team residuals)
 
@@ -34,6 +45,14 @@ Write group (mutates one definition file):
   targets   <slug> --add TEXT | --set STATE --id T-nnn
   migrate   <team-slug> [--keep-inline/--drop-inline]
   bind      <goal|teams> <slug> --owner V --owner-id V [--origin V]
+
+Write group (action-level Goal layer, `.specify/goals/`):
+  goal-create <slug> --guidance TEXT --done TEXT ...
+  goal-modify <slug> --guidance TEXT | --done TEXT ... | --clear-done
+  goal-status <slug> --set STATE
+
+Write group (classification-driven cleanup):
+  cleanup   --check | --apply --classification PATH [--guidance PATH]
 
 Write group (094 unified archive; explicit actions, never implicit):
   migrate-archive   --dry-run | --apply   (move spec-local trees, archive-not-delete)
@@ -53,6 +72,7 @@ import hashlib
 import json
 import os
 import re
+import shutil
 import subprocess
 import sys
 from pathlib import Path
@@ -67,19 +87,34 @@ EXIT_INVALID = 4
 #: keep working unchanged.
 EXIT_BLOCKED = 5
 
-#: The two archive rows a definition can live in (STR-002). `goal` names the goal row
-#: (directory `.specify/anchoring/`, file `goal.md`); `teams` names the team row.
+#: The three archive layers (owner: .specify/shared/definitions/anchor-definitions.md § Archive
+#: Layers). A layer is an archive row with its own store and its own definition filename.
 ARCHIVE_DIRNAME = ".specify/anchoring"
+GOALS_DIRNAME = ".specify/goals"
 TEAM_DIRNAME = ".specify/teams"
 #: The retired spec-local layout: a migration SOURCE only, never a write target.
 SPEC_GOAL_DIRNAME = "goal"
 SPEC_TEAM_DIRNAME = "team"
-DEFINITION_FILENAME = "goal.md"
 SUMMARY_DIRNAME = "summary"
 
-#: The closed archive-layer value set (C-9). `auto` is a read-only resolver, never a
-#: write target; the retired position-named member does not exist and has no alias.
-ARCHIVE_SCOPES = ("goal", "teams", "auto")
+#: C-23 — layer -> definition filename. This mapping is the single source; no module-level
+#: single-filename constant survives, and `definition_filename()` is its only accessor.
+DEFINITION_FILENAMES = {"anchor": "anchor.md", "goals": "goal.md", "teams": "team.md"}
+
+#: The closed archive-layer value set (C-24; owner: the Anchor owner's § Archive Layers).
+#: `auto` is a read-only resolver, never a write target; the retired member `goal` does
+#: not exist and has no alias.
+ARCHIVE_SCOPES = ("anchor", "teams", "goals", "auto")
+
+
+def definition_filename(layer: str) -> str:
+    """The definition filename of one archive layer (C-23) — the only accessor."""
+    try:
+        return DEFINITION_FILENAMES[layer]
+    except KeyError:
+        raise GoalError(
+            f"layer {layer!r} is outside the closed set "
+            f"{' / '.join(DEFINITION_FILENAMES)}") from None
 
 #: Resolved once per CLI invocation by `resolve_scope`; direct API callers leave it None,
 #: which keeps the default archive roots for the two-archive model.
@@ -91,24 +126,30 @@ class ScopeError(Exception):
 
 
 class Scope:
-    """The two archive-layer roots resolved for one CLI invocation.
+    """The three archive-layer roots resolved for one CLI invocation.
 
-    `goal_root` keeps its attribute name because the stored definition is still `goal.md`;
-    its directory is the anchoring archive (`ARCHIVE_DIRNAME`).
+    Each layer keeps its own root and resolves its own filename through
+    `definition_filename`, so no caller — and no attribute — assumes one file name for
+    every store (C-23).
     """
 
-    __slots__ = ("scope", "repo_root", "spec_dir", "goal_root", "team_root")
+    __slots__ = ("scope", "repo_root", "spec_dir", "anchor_root", "goals_root",
+                 "team_root")
 
     def __init__(self, scope: str, repo_root: Path, spec_dir: Path | None,
-                 goal_root: Path, team_root: Path):
+                 anchor_root: Path, goals_root: Path, team_root: Path):
         self.scope = scope
         self.repo_root = Path(repo_root)
         self.spec_dir = spec_dir
-        self.goal_root = Path(goal_root)
+        self.anchor_root = Path(anchor_root)
+        self.goals_root = Path(goals_root)
         self.team_root = Path(team_root)
 
+    def anchor_definition(self, slug: str) -> Path:
+        return self.anchor_root / slug / definition_filename("anchor")
+
     def goal_definition(self, slug: str) -> Path:
-        return self.goal_root / slug / DEFINITION_FILENAME
+        return self.goals_root / slug / definition_filename("goals")
 
     def team_definition(self, slug: str) -> Path:
         # The single default team of a spec lives at `<team-root>/team.md`; only an
@@ -123,19 +164,34 @@ class Scope:
         row = {
             "scope": self.scope,
             "spec_dir": str(self.spec_dir) if self.spec_dir else None,
-            "goal_root": str(self.goal_root),
+            "anchor_root": str(self.anchor_root),
+            "goals_root": str(self.goals_root),
             "team_root": str(self.team_root),
         }
         if slug:
+            row["anchor_definition"] = str(self.anchor_definition(slug))
             row["goal_definition"] = str(self.goal_definition(slug))
             row["team_definition"] = str(self.team_definition(slug))
         return row
 
 
-def _has_any_definition(root: Path) -> bool:
+def _has_any_definition(root: Path, layer: str) -> bool:
     if not root.is_dir():
         return False
-    return any(child.is_dir() and (child / DEFINITION_FILENAME).is_file()
+    filename = definition_filename(layer)
+    return any(child.is_dir() and (child / filename).is_file()
+               for child in root.iterdir())
+
+
+def _anchor_layer_contains(root: Path, slug: str | None = None) -> bool:
+    """Anchor-layer membership by either filename: before its cleanup renames it, a
+    retained Anchor of the archive still lives as `goal.md` (it is still THIS layer)."""
+    if not root.is_dir():
+        return False
+    names = (definition_filename("anchor"), "goal.md")
+    if slug:
+        return any((root / slug / name).is_file() for name in names)
+    return any(child.is_dir() and any((child / name).is_file() for name in names)
                for child in root.iterdir())
 
 
@@ -150,51 +206,56 @@ def _has_team(root: Path, slug: str | None) -> bool:
                for child in root.iterdir())
 
 
-def resolve_scope(repo_root: Path, scope: str = "goal",
+def resolve_scope(repo_root: Path, scope: str = "anchor",
                   spec_dir: str | os.PathLike | None = None,
-                  team_slug: str | None = None) -> Scope:
-    """Resolve the two archive-layer roots. The path rule has exactly one owner: this function.
+                  identity_slug: str | None = None) -> Scope:
+    """Resolve the three archive-layer roots. The path rule has exactly one owner: this function.
 
-    `scope` is the closed archive-layer set `goal` / `teams` / `auto` (C-9). `goal` and
-    `teams` always return BOTH roots in one `Scope` object, so a caller never needs two
-    calls; `auto` is a read-only resolver that picks the single layer containing the
-    requested slug (or the single non-empty layer when no slug is requested).
+    `scope` is the closed archive-layer set `anchor` / `teams` / `goals` / `auto` (C-24).
+    The three layer members always return ALL roots in one `Scope` object, so a caller
+    never needs two calls; `auto` is a read-only resolver that picks the single layer
+    containing the requested identity (or the single non-empty layer when no identity is
+    requested) and refuses — exit 2, no guessing — when that is not decidable.
     """
     repo_root = Path(repo_root)
-    goal_root = repo_root / ARCHIVE_DIRNAME
-    team_root_path = repo_root / TEAM_DIRNAME
+    anchor_path = repo_root / ARCHIVE_DIRNAME
+    goals_path = repo_root / GOALS_DIRNAME
+    team_path = repo_root / TEAM_DIRNAME
     if scope not in ARCHIVE_SCOPES:
         raise ScopeError(
             f"scope {scope!r} is outside the closed set {' / '.join(ARCHIVE_SCOPES)}")
 
     resolved_spec = _resolve_spec_dir(repo_root, spec_dir)
-    if scope == "goal":
-        return Scope("goal", repo_root, resolved_spec, goal_root, team_root_path)
-    if scope == "teams":
-        return Scope("teams", repo_root, resolved_spec, goal_root, team_root_path)
+    if scope in ARCHIVE_SCOPES and scope != "auto":
+        return Scope(scope, repo_root, resolved_spec, anchor_path, goals_path, team_path)
 
-    # `auto` (C-11): ONE candidate layer or a named refusal. Never writes.
+    # `auto` (C-25): ONE candidate layer or a named refusal. Never writes.
     candidates: list[str] = []
-    if team_slug:
-        if (goal_root / team_slug / DEFINITION_FILENAME).is_file():
-            candidates.append("goal")
-        if _team_layer_contains(team_root_path, team_slug):
+    if identity_slug:
+        if _anchor_layer_contains(anchor_path, identity_slug):
+            candidates.append("anchor")
+        if (goals_path / identity_slug / definition_filename("goals")).is_file():
+            candidates.append("goals")
+        if _team_layer_contains(team_path, identity_slug):
             candidates.append("teams")
     else:
-        if _has_any_definition(goal_root):
-            candidates.append("goal")
-        if _has_team(team_root_path, None):
+        if _anchor_layer_contains(anchor_path):
+            candidates.append("anchor")
+        if _has_any_definition(goals_path, "goals"):
+            candidates.append("goals")
+        if _has_team(team_path, None):
             candidates.append("teams")
     if not candidates:
-        subject = f"slug {team_slug!r}" if team_slug else "any definition"
+        subject = f"slug {identity_slug!r}" if identity_slug else "any definition"
         raise ScopeError(
             f"not-found: no archive layer contains {subject} "
-            f"(checked {ARCHIVE_DIRNAME} and {TEAM_DIRNAME})")
+            f"(checked {ARCHIVE_DIRNAME}, {GOALS_DIRNAME} and {TEAM_DIRNAME})")
     if len(candidates) > 1:
         raise ScopeError(
-            f"scope-ambiguous: both archive layers contain the requested slug "
-            f"({', '.join(candidates)}); pass --scope goal or --scope teams")
-    return Scope(candidates[0], repo_root, resolved_spec, goal_root, team_root_path)
+            "scope-ambiguous: more than one archive layer contains the requested "
+            f"identity ({', '.join(candidates)}); name the layer with --scope "
+            + " or --scope ".join(("anchor", "teams", "goals")))
+    return Scope(candidates[0], repo_root, resolved_spec, anchor_path, goals_path, team_path)
 
 
 def _resolve_spec_dir(repo_root: Path,
@@ -248,7 +309,9 @@ _SECTION_BOUNDARIES = "## Boundaries"
 _SECTION_HISTORY = "## History"
 _SECTION_TARGETS = "## Targets"
 
-_TITLE_LINE = re.compile(r"^#\s+Goal:\s*(.+?)\s*$", re.M)
+#: Both headings are accepted on read so an un-normalized anchor (or a Goal) still
+#: parses; the layer decides what is written (C-38 A-N-1, C-5).
+_TITLE_LINE = re.compile(r"^#\s+(?:Anchor|Goal):\s*(.+?)\s*$", re.M)
 
 #: Target (038): run-assignable scope slices under a goal. [[STR-002]] three states.
 TARGET_STATES = ("open", "done", "dropped")
@@ -345,27 +408,41 @@ def is_valid_identity(slug: str) -> bool:
     return bool(_IDENTITY.match(slug))
 
 
-def archive_root(repo_root: Path) -> Path:
-    """The global anchoring archive root (`.specify/anchoring/`), or the active spec's
-    `goal/` subtree when a spec scope is resolved."""
+def layer_root(repo_root: Path, layer: str = "anchor") -> Path:
+    """One archive layer's root, honouring the resolved scope when a CLI invocation set it."""
+    if layer not in DEFINITION_FILENAMES:
+        raise GoalError(
+            f"layer {layer!r} is outside the closed set "
+            f"{' / '.join(DEFINITION_FILENAMES)}")
     if _ACTIVE_SCOPE is not None:
-        return _ACTIVE_SCOPE.goal_root
-    return Path(repo_root) / ARCHIVE_DIRNAME
+        return Path(getattr(_ACTIVE_SCOPE, {"anchor": "anchor_root",
+                                            "goals": "goals_root",
+                                            "teams": "team_root"}[layer]))
+    return Path(repo_root) / {"anchor": ARCHIVE_DIRNAME, "goals": GOALS_DIRNAME,
+                              "teams": TEAM_DIRNAME}[layer]
+
+
+def anchor_root(repo_root: Path) -> Path:
+    """The anchoring archive root (`.specify/anchoring/`)."""
+    return layer_root(repo_root, "anchor")
+
+
+def goals_root(repo_root: Path) -> Path:
+    """The action-level Goal archive root (`.specify/goals/`)."""
+    return layer_root(repo_root, "goals")
 
 
 def team_root(repo_root: Path) -> Path:
-    if _ACTIVE_SCOPE is not None:
-        return _ACTIVE_SCOPE.team_root
-    return Path(repo_root) / TEAM_DIRNAME
+    return layer_root(repo_root, "teams")
 
 
-def definition_path(repo_root: Path, slug: str) -> Path:
-    return archive_root(repo_root) / slug / DEFINITION_FILENAME
+def definition_path(repo_root: Path, slug: str, layer: str = "anchor") -> Path:
+    return layer_root(repo_root, layer) / slug / definition_filename(layer)
 
 
-def summary_dir(repo_root: Path, slug: str) -> Path:
-    """The derived subtree — the only surface a refresh may write."""
-    return archive_root(repo_root) / slug / SUMMARY_DIRNAME
+def summary_dir(repo_root: Path, slug: str, layer: str = "anchor") -> Path:
+    """The derived subtree — the only surface a refresh may write. Layer-aware (C-23)."""
+    return definition_path(repo_root, slug, layer).parent / SUMMARY_DIRNAME
 
 
 # --------------------------------------------------------------------------
@@ -541,7 +618,11 @@ def _validate_binding_values(repo_root: Path, owner: str, owner_id: str,
 
 
 def bound_team_slugs(repo_root: Path, goal_slug: str) -> list[str]:
-    """Every team in the team archive row whose `goal_slug` names this goal (C-14)."""
+    """Every team in the team archive row whose binding names this slug (C-14).
+
+    Reads the transitional key pair: `anchor_slug` is the live field, `goal_slug`
+    the retired one still carried by teams the cleanup has not reached yet.
+    """
     root = Path(repo_root) / TEAM_DIRNAME
     if not root.is_dir():
         return []
@@ -555,7 +636,8 @@ def bound_team_slugs(repo_root: Path, goal_slug: str) -> list[str]:
     rows: list[str] = []
     for slug, path in candidates:
         meta, _start, _end = read_frontmatter_subset(path.read_text(encoding="utf-8"))
-        if str(meta.get("goal_slug") or "").strip() == goal_slug:
+        declared = str(meta.get("anchor_slug") or meta.get("goal_slug") or "").strip()
+        if declared == goal_slug:
             rows.append(slug)
     return rows
 
@@ -788,13 +870,33 @@ def _render(objective: str, criteria: list[str], status: str, created: str,
         frontmatter += "\n".join(binding_lines) + "\n"
     return (
         f"---\n{frontmatter}---\n\n"
-        f"# Goal: {title}\n\n"
+        f"# Anchor: {title}\n\n"
         f"{_SECTION_OBJECTIVE}\n\n{objective.strip()}\n\n"
         f"{_SECTION_CRITERIA}\n\n{body}\n\n"
         f"{boundaries_block}"
         f"{targets_block}"
         f"{_SECTION_HISTORY}\n\n{hist}\n"
     )
+
+
+def _atomic_write_text(path: Path, text: str) -> None:
+    """One replace, so a definition is never observed half-written."""
+    path = Path(path)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    tmp = path.with_name(path.name + ".tmp")
+    tmp.write_text(text, encoding="utf-8")
+    os.replace(tmp, path)
+
+
+def _frontmatter_span(text: str) -> tuple[str, str]:
+    """Split the `---…---` block from the body, preserving the block's bytes."""
+    lines = text.splitlines(keepends=True)
+    if not lines or lines[0].strip() != "---":
+        return "", text
+    for index in range(1, len(lines)):
+        if lines[index].strip() == "---":
+            return "".join(lines[:index + 1]), "".join(lines[index + 1:])
+    return "", text
 
 
 def _split_frontmatter(text: str) -> tuple[dict, str]:
@@ -1239,9 +1341,12 @@ def set_target_status(path: Path, tid: str, new_status: str) -> Path:
 
 
 def resolve_team_goal_identity(repo_root: Path, team_slug: str) -> tuple[str | None, str]:
-    """Two-level goal identity resolution (036 §10.1) — explicit `goal_slug`
-    wins, else the team slug when it names an anchored definition. No third
-    level (038 contract §2.1)."""
+    """Two-level identity resolution (036 §10.1) — a declared binding wins, else the
+    team slug when it names an anchored definition. No third level (038 contract §2.1).
+
+    The declared binding is read transition-tolerantly: `anchor_slug` first, then the
+    retired `goal_slug` carried by teams the cleanup has not renamed yet.
+    """
     root = team_root(repo_root)
     team_md = root / "team.md"
     if not team_md.is_file():
@@ -1249,7 +1354,7 @@ def resolve_team_goal_identity(repo_root: Path, team_slug: str) -> tuple[str | N
     if not team_md.is_file():
         raise GoalNotFound(f"team not found: {team_slug}")
     meta, _ = _split_frontmatter(team_md.read_text(encoding="utf-8"))
-    declared = str(meta.get("goal_slug") or "").strip()
+    declared = str(meta.get("anchor_slug") or meta.get("goal_slug") or "").strip()
     if declared:
         return declared, "explicit"
     if definition_path(repo_root, team_slug).is_file():
@@ -1271,7 +1376,7 @@ def preview_target_check(repo_root: Path, team_slug: str, reference: str) -> dic
     if goal_slug is None:
         return {**base, "verdict": "no-goal-definition",
                 "message": ("Target 依赖 goal 定义——该团队没有绑定的 goal 定义;"
-                            "先经 /speckit.goal migrate 将内联 goal 落为定义")}
+                            "先经 /speckit.anchor migrate 将内联 goal 落为定义")}
 
     qualified = _QUALIFIED_TARGET.match(reference)
     if qualified:
@@ -1291,7 +1396,7 @@ def preview_target_check(repo_root: Path, team_slug: str, reference: str) -> dic
     if not goal_path.is_file():
         return {**base, "verdict": "no-goal-definition",
                 "message": (f"绑定 goal {goal_slug!r} 无定义文件;先经 "
-                            "/speckit.goal migrate 落为定义")}
+                            "/speckit.anchor migrate 落为定义")}
     data = parse_goal(goal_path)
     if data["status"] in TERMINAL_STATES:
         return {**base, "verdict": "goal-terminal",
@@ -1301,13 +1406,13 @@ def preview_target_check(repo_root: Path, team_slug: str, reference: str) -> dic
     if row is None:
         return {**base, "verdict": "dangling",
                 "message": (f"悬空引用 {tid}:goal {goal_slug!r} 无此 Target;"
-                            "先经 /speckit.goal targets --add 添加")}
+                            "先经 /speckit.anchor targets --add 添加")}
     if row["status"] in ("done", "dropped"):
         return {**base, "verdict": "target-terminal", "status": row["status"],
                 "statement": row["statement"],
                 "message": (f"Target {tid} 处于终态 {row['status']!r},run 停止——"
                             "复核二分:属实则返回报告结束;证据不符则经 "
-                            f"/speckit.goal targets --set open --id {tid} 重开后"
+                            f"/speckit.anchor targets --set open --id {tid} 重开后"
                             "重新发起 run。不提供终态执行旁路")}
     return {**base, "verdict": "ok", "status": row["status"],
             "statement": row["statement"], "target_id": tid, "message": ""}
@@ -1357,10 +1462,10 @@ def _goal_binding_check(ctx: dict) -> tuple[str, str]:
     goal_slug, _kind = resolve_team_goal_identity(ctx["repo_root"], ctx["team_slug"])
     if goal_slug is None:
         return "no-goal-definition", (
-            "该团队没有绑定的 goal 定义;先经 /speckit.goal migrate 将内联 goal 落为定义")
+            "该团队没有绑定的 goal 定义;先经 /speckit.anchor migrate 将内联 goal 落为定义")
     if not definition_path(ctx["repo_root"], goal_slug).is_file():
         return "no-goal-definition", (
-            f"绑定 goal {goal_slug!r} 无定义文件;先经 /speckit.goal migrate 落为定义")
+            f"绑定 goal {goal_slug!r} 无定义文件;先经 /speckit.anchor migrate 落为定义")
     return "ok", ""
 
 
@@ -1374,7 +1479,7 @@ def _dangling_check(ctx: dict) -> tuple[str, str]:
     if row is None:
         return "dangling", (
             f"悬空引用 {ctx['tid']}:goal {ctx['goal_slug']!r} 无此 Target;"
-            "先经 /speckit.goal targets --add 添加")
+            "先经 /speckit.anchor targets --add 添加")
     return "ok", ""
 
 
@@ -1390,7 +1495,7 @@ def _target_terminal_check(ctx: dict) -> tuple[str, str]:
     if row["status"] in ("done", "dropped"):
         return "target-terminal", (
             f"Target {ctx['tid']} 处于终态 {row['status']!r},run 停止——复核二分:属实则返回"
-            f"报告结束;证据不符则经 /speckit.goal targets --set open --id {ctx['tid']} 重开后"
+            f"报告结束;证据不符则经 /speckit.anchor targets --set open --id {ctx['tid']} 重开后"
             "重新发起 run。不提供终态执行旁路")
     return "ok", ""
 
@@ -1568,7 +1673,9 @@ def run_checks(repo_root: Path, team_slug: str, explicit_target: str | None = No
 
     return {
         "team_slug": team_slug,
-        "goal_slug": goal_slug,
+        # C-26/T017 — the payload names the field of the split: `anchor_slug`, never
+        # the retired `goal_slug`; the internal variable keeps its historical name.
+        "anchor_slug": goal_slug,
         "identity_kind": identity_kind,
         "binding": binding,
         "resolution": {k: resolution.get(k) for k in ("effective", "source", "declared_focus")},
@@ -1579,11 +1686,12 @@ def run_checks(repo_root: Path, team_slug: str, explicit_target: str | None = No
 
 
 def migrate_team(repo_root: Path, team_slug: str, *, keep_inline: bool = True) -> tuple[Path, str]:
-    """Derive a goal definition from a team's inline goal and switch it to a reference.
+    """Derive an Anchor definition from a team's inline goal and switch it to a reference.
 
     Per-team and optional (FR-016..FR-019). The inline goal is kept by default —
     removal is the user's choice, never forced. Semantics are preserved: the objective
-    the team resolved before migration is the objective the definition carries after.
+    the team resolved before migration is the objective the Anchor carries after
+    (101 FR-015 — the derived definition is an Anchor, never an action-level Goal).
     """
     team_md = team_root(repo_root) / team_slug / "team.md"
     if not team_md.is_file():
@@ -1591,36 +1699,78 @@ def migrate_team(repo_root: Path, team_slug: str, *, keep_inline: bool = True) -
     text = team_md.read_text(encoding="utf-8")
     fm, body = _split_frontmatter(text)
 
-    inline = str(fm.get("goal") or "").strip()
+    # A folded block scalar (`goal: >`) is the common form; `_split_frontmatter` is a
+    # line reader and would hand back the marker itself, so the engine's own folder
+    # supplies the resolved objective (FR-016 "preserves the resolved objective").
+    inline = _raw_frontmatter_value(text, "goal").strip()
+    if len(inline) >= 2 and inline[0] == inline[-1] and inline[0] in "\"'":
+        inline = inline[1:-1].strip()
     if not inline:
         raise GoalError(f"team {team_slug!r} has no inline goal to migrate")
 
-    # objective = first sentence/line of the inline goal; criteria = 成功标准/success lines
+    # objective = the resolved inline goal; criteria = the 成功标准/success items
     objective = " ".join(inline.split())
     criteria: list[str] = []
     goal_body = _section(body, "## Goal")
+    collecting = False
     for line in goal_body.splitlines():
         stripped = re.sub(r"^\s*(?:\d+[.)]|[-*+])\s*", "", line).strip()
-        if stripped and re.search(r"成功标准|success crit|criteri|判据|阈值|threshold", stripped, re.I):
+        if not stripped:
+            collecting = False
+            continue
+        named = re.search(r"成功标准|success crit|criteri|判据|阈值|threshold",
+                          stripped, re.I)
+        if named:
+            # A colon-terminated line is a label that introduces the items; recording
+            # the label itself would carry a heading into the definition's criteria.
+            collecting = stripped.endswith(("：", ":"))
+            if not collecting:
+                criteria.append(stripped)
+            continue
+        if collecting:
+            if stripped.startswith(("**", "#", "|")):
+                collecting = False
+                continue
             criteria.append(stripped)
 
-    identity = str(fm.get("goal_slug") or team_slug)
-    if definition_path(repo_root, identity).exists():
-        raise GoalError(
-            f"a definition for {identity!r} already exists; migration would overwrite it — "
-            "resolve manually via the modify path"
-        )
-    created = create_goal(repo_root, identity, objective, criteria)
+    identity = str(fm.get("anchor_slug") or fm.get("goal_slug") or team_slug)
+    target = definition_path(repo_root, identity)
+    if target.exists():
+        # T019 / FR-045 — an existing definition is compared by concept payload. An
+        # equivalent payload means the team merely lacks the reference; a non-equivalent
+        # one stops with both candidates named and writes nothing (never overwrite,
+        # never pick a winner, never fall back to a suffix).
+        existing = _goal_concept_payload(target)
+        derived = {"objective": objective,
+                   "criteria": [" ".join(c.split()) for c in criteria],
+                   "status": "active",
+                   "targets": []}
+        if existing != derived:
+            raise GoalInvalid(
+                f"conflict: migration of team {team_slug!r} derives anchor {identity!r}, "
+                f"but {target} already exists with a non-equivalent concept payload — "
+                f"candidate A: {target} (objective {existing['objective']!r}, "
+                f"{len(existing['criteria'])} criteria, status {existing['status']!r}); "
+                f"candidate B: {team_md} (derived objective {objective!r}, "
+                f"{len(criteria)} criteria). Both candidates are named; nothing is "
+                "overwritten and neither is chosen — resolve manually."
+            )
+        created = target
+    else:
+        created = create_goal(repo_root, identity, objective, criteria)
 
-    # set goal_slug on the team, preserving the rest of the file verbatim
-    if "goal_slug:" in text:
-        new_text = re.sub(r"(?m)^goal_slug:.*$", f"goal_slug: {identity}", text)
+    # T019 — the team field is `anchor_slug`; a legacy `goal_slug` line is renamed in
+    # place so the team carries exactly one reference key, never both.
+    if "anchor_slug:" in text:
+        new_text = re.sub(r"(?m)^anchor_slug:.*$", f"anchor_slug: {identity}", text)
+    elif "goal_slug:" in text:
+        new_text = re.sub(r"(?m)^goal_slug:.*$", f"anchor_slug: {identity}", text)
     else:
         # insert right after the `goal:` line (or its folded block's first line)
-        new_text = re.sub(r"(?m)^(goal:.*\n(?:\s+.*\n)*)", r"\1" + f"goal_slug: {identity}\n",
-                          text, count=1)
-        if "goal_slug:" not in new_text:  # no goal line matched; append to frontmatter
-            new_text = text.replace("---\n", f"---\ngoal_slug: {identity}\n", 1)
+        new_text = re.sub(r"(?m)^(goal:.*\n(?:\s+.*\n)*)",
+                          r"\1" + f"anchor_slug: {identity}\n", text, count=1)
+        if "anchor_slug:" not in new_text:  # no goal line matched; append to frontmatter
+            new_text = text.replace("---\n", f"---\nanchor_slug: {identity}\n", 1)
     if not keep_inline:
         # the caller explicitly opted to drop the inline copy
         new_text = re.sub(r"(?m)^goal:.*(?:\n\s+.*)*\n", "", new_text, count=1)
@@ -1629,12 +1779,12 @@ def migrate_team(repo_root: Path, team_slug: str, *, keep_inline: bool = True) -
 
 
 def list_goals(repo_root: Path) -> list[dict]:
-    root = archive_root(repo_root)
+    root = anchor_root(repo_root)
     if not root.is_dir():
         return []
     rows = []
     for child in sorted(root.iterdir()):
-        definition = child / DEFINITION_FILENAME
+        definition = child / definition_filename("anchor")
         if child.is_dir() and definition.is_file():
             data = parse_goal(definition)
             rows.append({
@@ -1644,6 +1794,248 @@ def list_goals(repo_root: Path) -> list[dict]:
                 "updated": data["updated"],
             })
     return rows
+
+
+# --------------------------------------------------------------------------
+# action-level Goal group (101, FR-019…FR-027; contracts/goal-engine C-28)
+# --------------------------------------------------------------------------
+
+GOAL_SECTION_GUIDANCE = "## Guidance"
+GOAL_SECTION_DONE = "## Completion Conditions"
+GOAL_SECTION_MIGRATED = "## Migrated Targets"
+
+#: FR-004 — a Goal carries no Anchor pointer. The binding record's `origin` is the only
+#: cross-reference; a key named after an Anchor is undeclared and rejected (exit 2).
+_ANCHOR_POINTER_KEY = re.compile(r"(?i)^anchor(?:_|$)")
+
+#: C-28 — the collision refusal names both stores because they are distinct namespaces.
+GOAL_ACTIONS = ("goal-create", "goal-list", "goal-view", "goal-modify", "goal-status")
+
+
+def _binding_values(text: str) -> dict | None:
+    """The binding record's three values, or None when the block is absent."""
+    start, block, _end = _binding_block_lines(text)
+    if start is None:
+        return None
+    values: dict = {"owner": None, "owner_id": None, "origin": None}
+    for line in block[1:]:
+        key, _, value = line.strip().partition(":")
+        if key in values:
+            values[key] = None if value.strip() in ("", "null") else value.strip()
+    return values
+
+
+def _render_action_goal(*, title: str, guidance: str, conditions: list[str],
+                        status: str, created: str, updated: str,
+                        history: list[str], migrated: list[str] | None = None,
+                        boundaries: list[str] | None = None,
+                        binding_lines: list[str] | None = None) -> str:
+    frontmatter = f"status: {status}\ncreated: {created}\nupdated: {updated}\n"
+    if binding_lines:
+        frontmatter += "\n".join(binding_lines) + "\n"
+    done_block = ("\n".join(f"{i}. {c}" for i, c in enumerate(conditions, 1))
+                  if conditions else NO_CRITERIA_MARKER)
+    sections = [
+        f"{GOAL_SECTION_GUIDANCE}\n\n{guidance.strip()}",
+        f"{GOAL_SECTION_DONE}\n\n{done_block}",
+    ]
+    if migrated:
+        sections.append(f"{GOAL_SECTION_MIGRATED}\n\n"
+                        + "\n".join(f"- {statement}" for statement in migrated))
+    if boundaries:
+        sections.append(f"{_SECTION_BOUNDARIES}\n\n"
+                        + "\n".join(f"- {b}" for b in boundaries))
+    sections.append(f"{_SECTION_HISTORY}\n\n" + "\n".join(history))
+    return (f"---\n{frontmatter}---\n\n# Goal: {title}\n\n"
+            + "\n\n".join(sections) + "\n")
+
+
+def parse_action_goal(path: Path) -> dict:
+    """Interpret one Goal. A schema violation is exit 4 (the file exists but is unusable)."""
+    path = Path(path)
+    text = path.read_text(encoding="utf-8")
+    meta, body = _split_frontmatter(text)
+    offending = sorted(key for key in meta if _ANCHOR_POINTER_KEY.match(key))
+    if offending:
+        raise GoalInvalid(
+            f"goal-schema: {_relative(_repo_root_for(path), path)} declares Anchor pointer "
+            f"key(s) {', '.join(offending)}; an action-level Goal carries no Anchor "
+            "reference — the only cross-reference is the binding record's origin")
+    status = str(meta.get("status") or "").strip()
+    if status not in LIFECYCLE_STATES:
+        raise GoalInvalid(
+            f"goal-schema: status {status!r} in {_relative(_repo_root_for(path), path)} is "
+            f"outside the shared lifecycle {LIFECYCLE_STATES}")
+    raw_conditions = _section(body, GOAL_SECTION_DONE)
+    conditions: list[str] = []
+    if raw_conditions.strip() and raw_conditions.strip() != NO_CRITERIA_MARKER:
+        for line in raw_conditions.splitlines():
+            stripped = re.sub(r"^\s*(?:\d+[.)]|[-*+])\s*", "", line).strip()
+            if stripped:
+                conditions.append(stripped)
+    return {
+        "slug": path.parent.name,
+        "title": _title_from_body(body),
+        "status": status,
+        "created": str(meta.get("created") or "").strip(),
+        "updated": str(meta.get("updated") or "").strip(),
+        "guidance": _section(body, GOAL_SECTION_GUIDANCE),
+        "conditions": conditions,
+        "migrated_targets": _parse_bullets(_section(body, GOAL_SECTION_MIGRATED)),
+        "boundaries": _parse_bullets(_section(body, _SECTION_BOUNDARIES)),
+        "history": _parse_bullets(_section(body, _SECTION_HISTORY)),
+        "path": str(path),
+    }
+
+
+def _assert_goal_identity_free(repo_root: Path, slug: str) -> Path:
+    """C-28 — refuse a slug the anchor store already owns, naming both candidates.
+
+    Both filenames are read: before the cleanup renames it, a retained Anchor still
+    lives as `goal.md`, and a collision is a collision either way.
+    """
+    anchor_dir = layer_root(repo_root, "anchor") / slug
+    goal_path = definition_path(repo_root, slug, "goals")
+    for filename in ("goal.md", definition_filename("anchor")):
+        occupied = anchor_dir / filename
+        if occupied.is_file():
+            raise GoalError(
+                f"cross-layer-collision: slug {slug!r} already names the Anchor "
+                f"{_relative(repo_root, occupied)}; the two stores are distinct "
+                f"namespaces and a collision is an authoring error, not a merge — "
+                f"{_relative(repo_root, goal_path)} is refused and nothing is written")
+    return goal_path
+
+
+def create_action_goal(repo_root: Path, slug: str, guidance: str,
+                       conditions: list[str], *, title: str | None = None) -> Path:
+    """C-28 — write an action-level Goal. Guidance gets no GD-2 shape check (FR-024)."""
+    if not is_valid_identity(slug):
+        raise GoalError(
+            f"identity {slug!r} is invalid: the first character must be alphanumeric, "
+            "the rest limited to [A-Za-z0-9_.-], and it must be a safe path segment")
+    if not " ".join(guidance.split()):
+        raise GoalError(
+            "goal-create requires --guidance: an action-level Goal states the practical "
+            "action it guides")
+    if not conditions:
+        raise GoalError(
+            "goal-create requires at least one --done: a Goal needs at least one "
+            "verifiable completion condition (FR-024)")
+    path = _assert_goal_identity_free(repo_root, slug)
+    if path.exists():
+        raise GoalError(
+            f"goal {slug!r} already exists at {_relative(repo_root, path)}; use "
+            "goal-modify — the existing definition is never overwritten")
+    today = _today()
+    heading = " ".join((title or "").split()) or slug
+    path.parent.mkdir(parents=True, exist_ok=True)
+    _atomic_write_text(path, _render_action_goal(
+        title=heading, guidance=guidance,
+        conditions=[" ".join(c.split()) for c in conditions],
+        status="active", created=today, updated=today,
+        history=[f"- {today} — created."],
+        binding_lines=_render_binding_block(dict(RESIDENT_BINDING)).splitlines()))
+    read_binding(path)
+    return path
+
+
+def list_action_goals(repo_root: Path) -> list[dict]:
+    root = goals_root(repo_root)
+    if not root.is_dir():
+        return []
+    rows = []
+    for child in sorted(root.iterdir()):
+        definition = child / definition_filename("goals")
+        if child.is_dir() and definition.is_file():
+            data = parse_action_goal(definition)
+            rows.append({"slug": data["slug"], "status": data["status"],
+                         "done_count": len(data["conditions"]),
+                         "updated": data["updated"]})
+    return rows
+
+
+def modify_action_goal(path: Path, *, guidance: str | None = None,
+                       conditions: list[str] | None = None,
+                       clear: bool = False) -> dict:
+    """C-28 — prior values stay traceable in History; `--clear-done` is the one
+    destructive write and needs its explicit flag (and at least one replacement when
+    it leaves the Goal with nothing)."""
+    path = Path(path)
+    data = parse_action_goal(path)
+    if data["status"] in TERMINAL_STATES:
+        raise GoalError(
+            f"terminal-goal: {data['slug']!r} is {data['status']} and terminal is "
+            "absorbing for writes; only a human-owned reopen (`goal-status --set active`) "
+            "makes it writable again")
+    today = _today()
+    history = list(data["history"])
+    if guidance is not None:
+        if not " ".join(guidance.split()):
+            raise GoalError("goal-modify --guidance must not be empty")
+        history.append(f"- {today} — guidance changed; prior value: "
+                       + " ".join(data["guidance"].split()))
+        data["guidance"] = guidance
+    if clear or conditions is not None:
+        prior = data["conditions"] or [NO_CRITERIA_MARKER]
+        history.append(f"- {today} — completion conditions changed; prior value: "
+                       + " | ".join(prior))
+    if clear:
+        data["conditions"] = []
+    elif conditions is not None:
+        data["conditions"] = [" ".join(c.split()) for c in conditions]
+    binding_lines = None
+    if _binding_values(path.read_text(encoding="utf-8")):
+        binding_lines = _binding_block_lines(path.read_text(encoding="utf-8"))[1]
+    _atomic_write_text(path, _render_action_goal(
+        title=data["title"] or data["slug"], guidance=data["guidance"],
+        conditions=data["conditions"], status=data["status"],
+        created=data["created"], updated=today, history=history,
+        migrated=data["migrated_targets"], boundaries=data["boundaries"],
+        binding_lines=binding_lines))
+    return {"slug": data["slug"], "conditions": data["conditions"],
+            "path": str(path)}
+
+
+def action_goal_status(path: Path, target: str | None = None) -> dict:
+    """C-28 — without `--set` this reports only; terminal states are retained, and a
+    reopen is allowed for a human-owned Goal alone (D-3)."""
+    path = Path(path)
+    data = parse_action_goal(path)
+    current = data["status"]
+    if target is None or target == current:
+        return {"slug": data["slug"], "status": current, "changed": False}
+    if target not in LIFECYCLE_STATES:
+        raise GoalError(f"status {target!r} is outside the shared lifecycle "
+                        f"{LIFECYCLE_STATES}")
+    if current in TERMINAL_STATES:
+        binding = _binding_values(path.read_text(encoding="utf-8")) or {}
+        if target != "active" or binding.get("owner") != "human":
+            raise GoalError(
+                f"transition {current!r} -> {target!r} is not defined; terminal Goals are "
+                "retained, and only a human-owned Goal may be reopened (D-3)")
+    elif not transition_allowed(current, target):
+        raise GoalError(
+            f"transition {current!r} -> {target!r} is not defined by the shared lifecycle")
+    today = _today()
+    history = list(data["history"])
+    history.append(f"- {today} — status {current} -> {target}.")
+    _atomic_write_text(path, _render_action_goal(
+        title=data["title"] or data["slug"], guidance=data["guidance"],
+        conditions=data["conditions"], status=target, created=data["created"],
+        updated=today, history=history, migrated=data["migrated_targets"],
+        boundaries=data["boundaries"],
+        binding_lines=_binding_block_lines(path.read_text(encoding="utf-8"))[1]))
+    return {"slug": data["slug"], "status": target, "changed": True}
+
+
+def _resolve_action_goal(repo_root: Path, slug: str) -> Path:
+    path = definition_path(repo_root, slug, "goals")
+    if not path.is_file():
+        raise GoalNotFound(
+            f"goal not found: {_relative(repo_root, path)} (the action-level Goal store "
+            "is .specify/goals/; Anchors live in .specify/anchoring/)")
+    return path
 
 
 # --------------------------------------------------------------------------
@@ -1664,8 +2056,9 @@ MIGRATION_RESULTS = ("migrated", "noop", "conflict", "interrupted")
 
 #: C-43 — the spec-local forms the residual probe enumerates. These are migration
 #: SOURCES, never write targets; `.specify/.tmp/` is outside `.specify/specs/` entirely.
+#: The filename is frozen to the retired legacy layout: a dated source is not a layer.
 RESIDUAL_FORMS = {
-    "goal": ("goal", DEFINITION_FILENAME),
+    "goal": ("goal", "goal.md"),
     "teams": ("team", "team.md"),
 }
 
@@ -1707,7 +2100,7 @@ def _archived_tree_path(repo_root: Path, spec: str, kind: str, slug: str) -> Pat
 def _target_definition_path(repo_root: Path, kind: str, slug: str) -> Path:
     """C-31 — the two unified-archive landing points, and nothing else."""
     if kind == "goal":
-        return Path(repo_root) / ARCHIVE_DIRNAME / slug / DEFINITION_FILENAME
+        return Path(repo_root) / ARCHIVE_DIRNAME / slug / definition_filename("anchor")
     return Path(repo_root) / TEAM_DIRNAME / slug / "team.md"
 
 
@@ -1969,7 +2362,7 @@ def _orphan_decisions(repo_root: Path, covered: set) -> list[dict]:
             if not kind_dir.is_dir():
                 continue
             for tree in sorted(path for path in kind_dir.iterdir() if path.is_dir()):
-                definition = tree / (DEFINITION_FILENAME if kind == "goal" else "team.md")
+                definition = tree / ("goal.md" if kind == "goal" else "team.md")
                 if not definition.is_file() or (kind, tree.name) in covered:
                     continue
                 receipt = _receipt_path(repo_root, kind, tree.name)
@@ -2187,6 +2580,1281 @@ def backfill_bindings(repo_root: Path, *, apply: bool) -> dict:
 
 
 # --------------------------------------------------------------------------
+# definition cleanup group (101, FR-032…FR-045; migration-cleanup C-36…C-49)
+# --------------------------------------------------------------------------
+
+CLEANUP_SCHEMA = "101-classification/v1"
+CLEANUP_MAPPING_VERSION = "101-mapping-v1"
+CLEANUP_CLASSES = ("anchor", "action-goal", "obsolete")
+#: FR-036's three decision rules, paired with the class each one decides.
+CLEANUP_RULES = {"anchor": "FR-036(c)", "action-goal": "FR-036(a)",
+                 "obsolete": "FR-036(b)"}
+CLEANUP_ARCHIVE_DIRNAME = ".specify/archive/anchoring"
+MIGRATION_RECEIPT_NAME = "migration-receipt.json"
+MIGRATION_RECEIPT_SCHEMA = "101-migration-receipt/v1"
+BODY_RECEIPT_NAME = "anchor-body-receipt.json"
+BODY_RECEIPT_SCHEMA = "101-anchor-body-receipt/v1"
+#: E-8's `action` literals and C-41's idempotent result literals.
+RECEIPT_ACTIONS = {"migrate": "migrate-action-goal", "archive": "archive-obsolete"}
+CLEANUP_DONE_RESULTS = {"migrate": "already-migrated", "archive": "already-archived"}
+TEAM_DISPOSITIONS = ("R1", "R2", "R3")
+TEAM_DISPOSITION_STATES = ("apply", "already-satisfied")
+DISPOSITION_RECEIPT_NAME = "disposition-receipt.json"
+DISPOSITION_RECEIPT_SCHEMA = "101-disposition-receipt/v1"
+BINDING_RENAME_RECEIPT_NAME = "binding-rename-receipt.json"
+BINDING_RENAME_RECEIPT_SCHEMA = "101-binding-rename-receipt/v1"
+#: C-45 — the one frontmatter line a structural rename touches.
+_TEAM_BINDING_KEYS = ("goal_slug", "anchor_slug")
+
+#: C-42 phases. `READ`/`PROJECT` leave nothing on disk; the three that do are the seam.
+CLEANUP_PHASES = ("read", "project", "write-target", "write-receipt", "remove-source")
+#: T069's two declared injection points (unset in production, side-effect-free).
+CLEANUP_FAULT_ENV = "GOAL_UTILS_CLEANUP_FAULT_AFTER"
+CLEANUP_FAULT_STEPS = ("write-target", "write-receipt")
+
+#: C-38 A-N. `.specify/goals` is the NEW store and MUST NOT be rewritten.
+_RETIRED_GOAL_PATH = re.compile(r"\.specify/goal(?![a-z])")
+_ANCHOR_TITLE = re.compile(r"^#\s*Goal:")
+_RETIRED_COMMAND = re.compile(r"/speckit\.goal\b")
+
+#: C-38 field mapping: exactly the two section renames, nothing else.
+_GOAL_HEADING_MAP = {"## Objective": "## Guidance",
+                     "## Success Criteria": "## Completion Conditions"}
+
+#: C-46 N-2…N-4 — a retired `.specify/goal/<slug>/` reference in a team body.
+#: `.specify/goals/` (plural) never matches, and the tail selects the rule id.
+_TEAM_GOAL_PATH = re.compile(
+    r"\.specify/goal/(?P<slug>[A-Za-z0-9_.-]+)/(?P<tail>goal\.md|summary/|\*\*)")
+_TEAM_TAIL_RULES = {"goal.md": "N-2", "summary/": "N-3", "**": "N-4"}
+#: C-46 — the destination root per classification class, and whether the file name
+#: moves with it (`anchor.md` only where the destination is the Anchor store).
+_TEAM_LAYER_TARGETS = {"anchor": (".specify/anchoring", True),
+                       "action-goal": (".specify/goals", False),
+                       "obsolete": (".specify/archive/anchoring", False)}
+_RETIRED_TEAM_FIELD = re.compile(r"\bgoal_slug\b")
+#: C-46 N-7 — longest alternative first, or `migrate` would match inside
+#: `migrate-archive` and leave `-archive` behind.
+_TEAM_MODE_HINT = re.compile(
+    r"/speckit\.goal\s+(?P<mode>targets|migrate-archive|migrate|coordinate)\b")
+#: C-46 N-9 — a team-definition reference to a definition file, in both the retired
+#: root form and the already-anchored form. `.specify/goals/` (plural) never matches.
+_TEAM_DEFINITION_REF = re.compile(
+    r"\.specify/(?P<root>goal|anchoring)/(?P<slug>[A-Za-z0-9_.-]+)/goal\.md")
+#: C-46 N-10 — the frontmatter delivery directory forged on the retired root.
+_TEAM_DELIVERY_DIR = re.compile(
+    r"(?P<lead>^\s*delivery_dir:\s*)"
+    r"\.specify/goal/(?P<slug>[A-Za-z0-9_.-]+)/summary/")
+
+
+class _CleanupInterrupted(Exception):
+    def __init__(self, phase: str, row: dict):
+        super().__init__(phase)
+        self.phase = phase
+        self.row = row
+
+
+def _cleanup_archive_root(repo_root: Path) -> Path:
+    return Path(repo_root) / CLEANUP_ARCHIVE_DIRNAME
+
+
+def _engine_identity() -> str:
+    try:
+        from script_interface_cli import version_text
+        return version_text("goal-utils.py")
+    except Exception:  # a sandbox copy carries the engine but not the helper
+        return "goal-utils.py unknown"
+
+
+def _load_cleanup_json(path: Path) -> dict:
+    try:
+        raw = Path(path).read_text(encoding="utf-8")
+    except OSError as exc:
+        raise GoalError(f"classification-unreadable: {path} cannot be read ({exc}); "
+                        "nothing is written") from None
+    try:
+        data = json.loads(raw)
+    except json.JSONDecodeError as exc:
+        raise GoalError(f"classification-invalid: {path} is not JSON ({exc}); nothing "
+                        "is written") from None
+    if not isinstance(data, dict):
+        raise GoalError(f"classification-invalid: {path} must hold one JSON object")
+    return data
+
+
+def _live_anchor_slugs(repo_root: Path) -> set:
+    root = anchor_root(repo_root)
+    if not root.is_dir():
+        return set()
+    return {child.name for child in root.iterdir()
+            if child.is_dir() and ((child / "goal.md").is_file()
+                                   or (child / definition_filename("anchor")).is_file())}
+
+
+def _team_binding_slugs(repo_root: Path) -> dict:
+    """team slug -> the slug its frontmatter binds (goal_slug or anchor_slug), or None."""
+    root = team_root(repo_root)
+    rows: dict = {}
+    if not root.is_dir():
+        return rows
+    for definition in sorted(root.glob("*/team.md")):
+        meta, _start, _end = read_frontmatter_subset(
+            definition.read_text(encoding="utf-8"))
+        bound = meta.get("anchor_slug") or meta.get("goal_slug")
+        rows[definition.parent.name] = str(bound).strip() if bound else None
+    return rows
+
+
+def _disposition_receipt(repo_root: Path, team_slug: str) -> dict | None:
+    path = team_root(repo_root) / team_slug / DISPOSITION_RECEIPT_NAME
+    if not path.is_file():
+        return None
+    try:
+        return json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, json.JSONDecodeError):
+        return {"unreadable": True}
+
+
+def _classification_problems(repo_root: Path, data: dict) -> list[str]:
+    problems: list[str] = []
+    if data.get("schema") != CLEANUP_SCHEMA:
+        problems.append(f"schema must be {CLEANUP_SCHEMA!r}, found {data.get('schema')!r}")
+    if data.get("mapping_version") != CLEANUP_MAPPING_VERSION:
+        problems.append(f"mapping_version must be {CLEANUP_MAPPING_VERSION!r}, found "
+                        f"{data.get('mapping_version')!r}")
+    baseline = str(data.get("baseline_commit") or "").strip()
+    if not baseline:
+        problems.append("baseline_commit is absent")
+    else:
+        resolved = subprocess.run(
+            ["git", "-C", str(repo_root), "rev-parse", "--verify", f"{baseline}^{{commit}}"],
+            capture_output=True, text=True)
+        if resolved.returncode != 0:
+            problems.append(f"baseline_commit {baseline!r} does not resolve in this repo")
+
+    entries = data.get("entries")
+    if not isinstance(entries, list):
+        problems.append("entries must be a list")
+        entries = []
+    seen: set = set()
+    for index, entry in enumerate(entries):
+        where = f"entries[{index}]"
+        if not isinstance(entry, dict):
+            problems.append(f"{where} must be an object")
+            continue
+        slug = str(entry.get("slug") or "")
+        if not is_valid_identity(slug):
+            problems.append(f"{where}.slug {slug!r} is not a valid identity")
+        elif slug in seen:
+            problems.append(f"{where}.slug {slug!r} is duplicated")
+        seen.add(slug)
+        cls = entry.get("class")
+        if cls not in CLEANUP_CLASSES:
+            problems.append(f"{where}.class {cls!r} is outside {CLEANUP_CLASSES}")
+        elif entry.get("rule") != CLEANUP_RULES[cls]:
+            problems.append(f"{where}.rule must be {CLEANUP_RULES[cls]!r} for class "
+                            f"{cls!r}, found {entry.get('rule')!r}")
+        if not isinstance(entry.get("targets"), int) or entry.get("targets") < 0:
+            problems.append(f"{where}.targets must be a non-negative integer")
+        if not isinstance(entry.get("summary"), bool):
+            problems.append(f"{where}.summary must be a boolean")
+    live = _live_anchor_slugs(repo_root)
+    # C-47 R2 — the Anchor an R2 disposition creates is accounted for by that row,
+    # not by an entry. C-31's single-writer invariant is what makes existence at the
+    # R2 bound slug a sufficient account: only this engine writes the Anchor store.
+    r2_created = {str(row.get("bound_slug") or "")
+                  for row in (data.get("teams") or [])
+                  if isinstance(row, dict) and row.get("disposition") == "R2"}
+    missing = sorted(live - seen - r2_created)
+    gone = sorted(seen - live)
+    # C-41 — an entry that already moved is absent from the anchor store BY CONTRACT;
+    # it is accounted for by its target + receipt, which is what keeps a second run
+    # complete instead of reporting its own success as missing input.
+    settled: set = set()
+    for entry in entries:
+        if not isinstance(entry, dict) or entry.get("class") == "anchor":
+            continue
+        slug = entry.get("slug")
+        if slug not in gone:
+            continue
+        paths = _cleanup_paths(repo_root, entry)
+        # A receipt-less target is still accounted for on disk: the plan turns that
+        # state into the exit-4 half-state (or the resumable receipt write), never
+        # into a coverage complaint that hides the real defect.
+        if paths["target"].is_file():
+            settled.add(slug)
+    unsettled = sorted(set(gone) - settled)
+    if missing or unsettled:
+        problems.append("entries do not cover the live anchor store exactly"
+                        + (f"; unclassified: {', '.join(missing)}" if missing else "")
+                        + (f"; not on disk: {', '.join(unsettled)}" if unsettled else ""))
+
+    teams = data.get("teams")
+    if not isinstance(teams, list):
+        problems.append("teams must be a list")
+        teams = []
+    classified: set = set()
+    for index, row in enumerate(teams):
+        where = f"teams[{index}]"
+        if not isinstance(row, dict):
+            problems.append(f"{where} must be an object")
+            continue
+        slug = str(row.get("slug") or "")
+        if not is_valid_identity(slug):
+            problems.append(f"{where}.slug {slug!r} is not a valid identity")
+        elif slug in classified:
+            problems.append(f"{where}.slug {slug!r} is duplicated")
+        classified.add(slug)
+        if row.get("disposition") not in TEAM_DISPOSITIONS:
+            problems.append(f"{where}.disposition {row.get('disposition')!r} is outside "
+                            f"{TEAM_DISPOSITIONS}")
+        if row.get("state") not in TEAM_DISPOSITION_STATES:
+            problems.append(f"{where}.state {row.get('state')!r} is outside "
+                            f"{TEAM_DISPOSITION_STATES}")
+        if not " ".join(str(row.get("reason") or "").split()):
+            problems.append(f"{where}.reason must name the measured basis")
+
+    live_teams = _team_binding_slugs(repo_root)
+    unknown = sorted(slug for slug in classified if slug not in live_teams)
+    if unknown:
+        problems.append(f"classified team(s) not found on disk: {', '.join(unknown)}")
+    non_anchor = {entry["slug"] for entry in entries
+                  if isinstance(entry, dict) and entry.get("class") in ("action-goal", "obsolete")}
+    affected = {slug for slug, bound in live_teams.items()
+                if bound and (bound in non_anchor or bound not in live)}
+    # C-47's R3 removes the binding; a team that already carries its disposition
+    # receipt is accounted for, which keeps a post-apply re-read complete.
+    affected |= {slug for slug in classified if _disposition_receipt(repo_root, slug)}
+    if affected != classified:
+        missing = sorted(affected - classified)
+        extra = sorted(classified - affected)
+        problems.append("team set is incomplete against the live bindings"
+                        + (f"; unclassified: {', '.join(missing)}" if missing else "")
+                        + (f"; not affected: {', '.join(extra)}" if extra else ""))
+    return problems
+
+
+def load_classification(repo_root: Path, path: Path) -> dict:
+    """C-36 — read and adjudicate the input before any decision or write."""
+    data = _load_cleanup_json(path)
+    problems = _classification_problems(Path(repo_root), data)
+    if problems:
+        raise GoalError("classification-invalid: " + "; ".join(problems)
+                        + " — nothing is written")
+    return data
+
+
+# ---- C-38 / C-39: the two declared mappings and the concept digest ----------
+
+def _map_anchor_line(line: str) -> tuple[str, list[str]]:
+    """Apply A-N-1…A-N-4 to ONE line; returns (new line, rules that matched)."""
+    rules: list[str] = []
+    new = line
+    if _ANCHOR_TITLE.match(new):
+        new = _ANCHOR_TITLE.sub("# Anchor:", new, count=1)
+        rules.append("A-N-1")
+    if _RETIRED_GOAL_PATH.search(new):
+        rule = "A-N-3" if re.search(r"\.specify/goal/", new) else "A-N-2"
+        new = _RETIRED_GOAL_PATH.sub(".specify/anchoring", new)
+        rules.append(rule)
+    if rules and _RETIRED_COMMAND.search(new):
+        new = _RETIRED_COMMAND.sub("/speckit.anchor", new)
+        rules.append("A-N-4")
+    return new, rules
+
+
+def _map_anchor_body(body: str, *, first_line: int = 1,
+                     path: str = "") -> tuple[str, list[dict]]:
+    out: list[str] = []
+    records: list[dict] = []
+    for offset, line in enumerate(body.splitlines(keepends=True)):
+        new, rules = _map_anchor_line(line)
+        if new != line:
+            records.append({"path": path, "line": first_line + offset,
+                            "rule": "+".join(rules),
+                            "before": line.rstrip("\n"), "after": new.rstrip("\n")})
+        out.append(new)
+    return "".join(out), records
+
+
+def _extract_targets_section(lines: list[str]) -> tuple[int | None, int, list[dict]]:
+    """Locate the `## Targets` section and parse its rows (C-38 / FR-040)."""
+    start = None
+    end = len(lines)
+    for index, line in enumerate(lines):
+        if line.strip() == _SECTION_TARGETS:
+            start = index
+            for later in range(index + 1, len(lines)):
+                if lines[later].startswith("## "):
+                    end = later
+                    break
+            break
+    if start is None:
+        return None, end, []
+    targets: list[dict] = []
+    for line in lines[start + 1:end]:
+        stripped = line.strip()
+        if not stripped or stripped == _TARGETS_HEADER or stripped == _TARGETS_SEPARATOR:
+            continue
+        match = _TARGET_ROW.match(stripped)
+        if not match:
+            # FR-040: a line the grammar cannot carry would be dropped — hard failure.
+            raise GoalInvalid(
+                "migration-target-loss: the ## Targets section holds a line the table "
+                f"grammar cannot carry ({stripped!r}); refusing rather than dropping it")
+        targets.append({"id": match.group(1), "statement": match.group(2),
+                        "status": match.group(3)})
+    return start, end, targets
+
+
+def _map_goal_body(body: str) -> tuple[str, list[dict], bool]:
+    """C-38 action-goal mapping: the two section renames plus Targets re-rendering."""
+    renamed: list[str] = []
+    for line in body.splitlines(keepends=True):
+        stripped = line.strip()
+        renamed.append(_GOAL_HEADING_MAP[stripped] + "\n"
+                       if stripped in _GOAL_HEADING_MAP else line)
+    start, end, targets = _extract_targets_section(renamed)
+    if start is None:
+        return "".join(renamed), [], False
+    if not targets:
+        return "".join(renamed[:start] + renamed[end:]), [], True
+    block = ([f"{GOAL_SECTION_MIGRATED}\n", "\n"]
+             + [f"- {row['statement']}\n" for row in targets] + ["\n"])
+    return "".join(renamed[:start] + block + renamed[end:]), targets, True
+
+
+def _remove_section(body: str, heading: str) -> str:
+    out: list[str] = []
+    skipping = False
+    for line in body.split("\n"):
+        if line.strip() == heading:
+            skipping = True
+            continue
+        if skipping and line.startswith("## "):
+            skipping = False
+        if not skipping:
+            out.append(line)
+    return "\n".join(out)
+
+
+def _normalized_projection(text: str) -> str:
+    lines = [line.rstrip() for line in
+             text.replace("\r\n", "\n").replace("\r", "\n").split("\n")]
+    return "\n".join(lines).strip("\n") + "\n"
+
+
+def concept_projection(text: str, *, mapping: str) -> str:
+    """C-39 — the digest input. `mapping` is the class the entry is acted under."""
+    meta, _start, _end = read_frontmatter_subset(text)
+    rows = [f"status: {str(meta.get('status') or '')}",
+            f"created: {str(meta.get('created') or '')}",
+            f"updated: {str(meta.get('updated') or '')}"]
+    values = _binding_values(text)
+    rows.append(_render_binding_block(values).rstrip("\n")
+                if values is not None else "(no binding block)")
+    _frontmatter, body = _frontmatter_span(text)
+    if mapping == "action-goal":
+        body, _targets, _present = _map_goal_body(body)
+    elif mapping == "anchor":
+        body, _records = _map_anchor_body(body)
+    body = _remove_section(body, _SECTION_TARGETS)
+    body = _remove_section(body, GOAL_SECTION_MIGRATED)
+    return _normalized_projection("\n\n".join(["\n".join(rows), body]))
+
+
+def migration_digest(text: str, *, mapping: str) -> str:
+    return hashlib.sha256(
+        concept_projection(text, mapping=mapping).encode("utf-8")).hexdigest()
+
+
+# ---- planning --------------------------------------------------------------
+
+def _cleanup_paths(repo_root: Path, entry: dict) -> dict:
+    slug = entry["slug"]
+    source_dir = anchor_root(repo_root) / slug
+    source = source_dir / "goal.md"
+    if entry["class"] == "anchor":
+        target = source_dir / "anchor.md"
+        receipt = source_dir / BODY_RECEIPT_NAME
+    elif entry["class"] == "action-goal":
+        target = goals_root(repo_root) / slug / "goal.md"
+        receipt = target.parent / MIGRATION_RECEIPT_NAME
+    else:
+        target_dir = _cleanup_archive_root(repo_root) / slug
+        target = target_dir / "goal.md"
+        receipt = target_dir / MIGRATION_RECEIPT_NAME
+    return {"source_dir": source_dir, "source": source, "target": target,
+            "receipt": receipt}
+
+
+def _read_json_file(path: Path) -> dict | None:
+    if not path.is_file():
+        return None
+    try:
+        return json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, json.JSONDecodeError):
+        raise GoalInvalid(f"invalid-state: {path} exists but cannot be read as a receipt")
+
+
+def _plan_anchor_entry(repo_root: Path, entry: dict, paths: dict) -> dict:
+    slug, source, target = entry["slug"], paths["source"], paths["target"]
+    if source.is_file() and target.is_file():
+        raise GoalInvalid(
+            f"conflict: {_relative(repo_root, source)} and "
+            f"{_relative(repo_root, target)} both exist; the rename would overwrite one "
+            "of them, so nothing is written")
+    if target.is_file():
+        text = target.read_text(encoding="utf-8")
+    elif source.is_file():
+        text = source.read_text(encoding="utf-8")
+    else:
+        raise GoalNotFound(
+            f"source-missing: {_relative(repo_root, source)} is declared but absent and "
+            f"no receipt at {_relative(repo_root, paths['receipt'])} explains it")
+    _front, body = _frontmatter_span(text)
+    _mapped, records = _map_anchor_body(
+        body, first_line=text[:len(text) - len(body)].count("\n") + 1,
+        path=_relative(repo_root, target))
+    # C-48 — an Anchor's derived tree is neither moved nor hand-edited here; the
+    # summary flow regenerates it, and the check output says so.
+    summary_marker = ("regenerate"
+                      if (paths["source_dir"] / SUMMARY_DIRNAME).is_dir()
+                      or (target.parent / SUMMARY_DIRNAME).is_dir()
+                      else "absent")
+    receipt = _read_json_file(paths["receipt"])
+    if target.is_file():
+        after = migration_digest(text, mapping="anchor")
+        if receipt is None:
+            if records:
+                return {"kind": "anchor", "slug": slug, "action": "normalize",
+                        "result": "normalize", "summary": summary_marker,
+                        "source_path": _relative(repo_root, source),
+                        "target_path": _relative(repo_root, target),
+                        "note": "receipt absent; the normalization resumes",
+                        "_paths": paths}
+            return {"kind": "anchor", "slug": slug, "action": "noop",
+                    "result": "already-normalized", "summary": summary_marker,
+                    "source_path": _relative(repo_root, source),
+                    "target_path": _relative(repo_root, target), "_paths": paths}
+        recorded = receipt.get("concept_digest_after_normalization")
+        if recorded != after:
+            raise GoalInvalid(
+                f"conflict: {_relative(repo_root, target)} does not match its body receipt "
+                f"{_relative(repo_root, paths['receipt'])} (recorded digest {recorded}, "
+                f"measured {after}); the file is not rewritten")
+        return {"kind": "anchor", "slug": slug, "action": "noop",
+                "result": "already-normalized", "summary": summary_marker,
+                "source_path": _relative(repo_root, source),
+                "target_path": _relative(repo_root, target), "_paths": paths}
+    return {"kind": "anchor", "slug": slug,
+            "action": "rename+normalize" if records else "rename",
+            "result": "rename+normalize" if records else "rename",
+            "summary": summary_marker,
+            "source_path": _relative(repo_root, source),
+            "target_path": _relative(repo_root, target), "_paths": paths,
+            "_records": records}
+
+
+def _plan_move_entry(repo_root: Path, entry: dict, paths: dict, *,
+                     action: str, mapping: str, move_summary: bool) -> dict:
+    """Shared C-41 state table for the two moving classes.
+
+    `source present, target present, no receipt` is a resumable state (C-42): the target
+    is re-derived from the source and the move continues. A receipt-less target with no
+    source is the half state C-41 refuses (I5).
+    """
+    slug, source, target = entry["slug"], paths["source"], paths["target"]
+    receipt = _read_json_file(paths["receipt"])
+    base = {"kind": entry["class"], "slug": slug,
+            "source_path": _relative(repo_root, source),
+            "target_path": _relative(repo_root, target), "_paths": paths,
+            "_action_name": action, "_mapping": mapping,
+            "_move_summary": move_summary}
+
+    source_text = source.read_text(encoding="utf-8") if source.is_file() else None
+    source_digest = (migration_digest(source_text, mapping=mapping)
+                     if source_text is not None else None)
+    if source_text is not None:
+        body = _frontmatter_span(source_text)[1]
+        if mapping == "action-goal":
+            _mapped, targets, _present = _map_goal_body(body)
+            if len(targets) != entry["targets"]:
+                raise GoalInvalid(
+                    f"migration-target-loss: {_relative(repo_root, source)} declares "
+                    f"{entry['targets']} Target(s) but {len(targets)} could be carried "
+                    "into the migration; a migration that drops a statement is a hard "
+                    "failure (FR-040)")
+        else:
+            targets = _parse_targets_text(_section(body, _SECTION_TARGETS))
+
+    if target.is_file():
+        target_digest = migration_digest(target.read_text(encoding="utf-8"),
+                                         mapping=mapping)
+        if receipt is None:
+            if source_text is None:
+                raise GoalInvalid(
+                    f"half-state: {_relative(repo_root, target)} exists without "
+                    f"{_relative(repo_root, paths['receipt'])} and its source is gone; "
+                    "a receipt-less target is a defect the action refuses to bless "
+                    "(C-41 I5)")
+            if target_digest != source_digest:
+                raise GoalInvalid(
+                    f"conflict: {_relative(repo_root, source)} and "
+                    f"{_relative(repo_root, target)} hold different concept payloads "
+                    f"({source_digest} vs {target_digest}); no winner is picked and "
+                    "nothing is written")
+            base.update({"action": "resume-receipt", "result": action,
+                         "resumed_at": "write-receipt",
+                         "_source_text": source_text, "_source_digest": source_digest,
+                         "_targets": targets, "_resume": "write-receipt"})
+            return base
+        recorded = receipt.get("concept_digest_target")
+        if recorded != target_digest:
+            raise GoalInvalid(
+                f"conflict: {_relative(repo_root, target)} does not match its receipt "
+                f"{_relative(repo_root, paths['receipt'])} (recorded digest {recorded}, "
+                f"measured {target_digest}); both paths are named and nothing is rewritten")
+        if source_text is None:
+            return {**base, "action": "noop",
+                    "result": CLEANUP_DONE_RESULTS[action]}
+        if source_digest != target_digest:
+            raise GoalInvalid(
+                f"conflict: {_relative(repo_root, source)} and "
+                f"{_relative(repo_root, target)} hold different concept payloads "
+                f"({source_digest} vs {target_digest}); no winner is picked")
+        base.update({"action": "resume-remove",
+                     "result": CLEANUP_DONE_RESULTS[action],
+                     "resumed_at": "remove-source",
+                     "_targets": targets, "_resume": "remove-source"})
+        return base
+
+    if source_text is None:
+        raise GoalNotFound(
+            f"source-missing: {_relative(repo_root, source)} is declared but absent and "
+            f"no receipt at {_relative(repo_root, paths['receipt'])} explains it")
+    if target.parent.exists():
+        raise GoalInvalid(
+            f"conflict: {_relative(repo_root, target.parent)} already exists without "
+            f"{_relative(repo_root, target)}; the migration refuses to merge into it")
+    base.update({"action": action, "result": action,
+                 "_source_text": source_text, "_source_digest": source_digest,
+                 "_targets": targets})
+    return base
+
+
+def _plan_cleanup_entry(repo_root: Path, entry: dict) -> dict:
+    paths = _cleanup_paths(repo_root, entry)
+    if entry["class"] == "anchor":
+        return _plan_anchor_entry(repo_root, entry, paths)
+    if entry["class"] == "action-goal":
+        return _plan_move_entry(repo_root, entry, paths, action="migrate",
+                                mapping="action-goal", move_summary=True)
+    return _plan_move_entry(repo_root, entry, paths, action="archive",
+                            mapping="obsolete", move_summary=False)
+
+
+# ---- C-45…C-47: team steps --------------------------------------------------
+
+def _team_definition(repo_root: Path, team_slug: str) -> Path:
+    return team_root(repo_root) / team_slug / "team.md"
+
+
+def _frontmatter_key_line(text: str, key: str) -> int | None:
+    """The 1-based line number of the first top-level `key:` line, or None."""
+    lines = text.splitlines()
+    if not lines or lines[0].strip() != "---":
+        return None
+    for index in range(1, len(lines)):
+        if lines[index].strip() == "---":
+            return None
+        if lines[index].startswith(key + ":"):
+            return index + 1
+    return None
+
+
+def _class_for_slug(classes: dict, slug: str, where: str) -> str:
+    layer = classes.get(slug)
+    if layer is None:
+        raise GoalInvalid(
+            f"conflict: {where} names {slug!r} under its retired `.specify/goal/` "
+            "address, but no classification entry classifies that slug; the line cannot "
+            "be mapped to a layer, so nothing is written")
+    return layer
+
+
+def _map_team_line(line: str, classes: dict, *, path: str = "") -> tuple[str, list[str]]:
+    """Apply C-46 N-1…N-7 to ONE team body line; returns (new line, rules that fired)."""
+    rules: list[str] = []
+    new = line
+    if _RETIRED_TEAM_FIELD.search(new):
+        new = _RETIRED_TEAM_FIELD.sub("anchor_slug", new)
+        rules.append("N-1")
+    while True:
+        match = _TEAM_GOAL_PATH.search(new)
+        if not match:
+            break
+        slug, tail = match.group("slug"), match.group("tail")
+        root, renames = _TEAM_LAYER_TARGETS[
+            _class_for_slug(classes, slug, path or "a team body")]
+        new_tail = "anchor.md" if renames and tail == "goal.md" else tail
+        new = new[:match.start()] + f"{root}/{slug}/{new_tail}" + new[match.end():]
+        rules.append(_TEAM_TAIL_RULES[tail])
+    if _RETIRED_GOAL_PATH.search(new):
+        # N-5 — a retired root with no slug; `.specify/goals/` stays untouched.
+        new = _RETIRED_GOAL_PATH.sub(".specify/anchoring", new)
+        rules.append("N-5")
+    # N-6 and N-7 are order-free: both are decided on the pre-rewrite text and the
+    # line receives the command rewrite once.
+    n6 = bool(_RETIRED_COMMAND.search(new)) and (bool(rules) or "goal.md" in new)
+    n7 = bool(_TEAM_MODE_HINT.search(new))
+    if n6 or n7:
+        new = _RETIRED_COMMAND.sub("/speckit.anchor", new)
+        if n6:
+            rules.append("N-6")
+        if n7:
+            rules.append("N-7")
+    return new, rules
+
+
+def _map_team_body(body: str, *, first_line: int = 1, path: str = "",
+                   classes: dict) -> tuple[str, list[dict]]:
+    out: list[str] = []
+    records: list[dict] = []
+    for offset, line in enumerate(body.splitlines(keepends=True)):
+        new, rules = _map_team_line(line, classes, path=path)
+        if new != line:
+            records.append({"path": path, "line": first_line + offset,
+                            "rule": "+".join(rules),
+                            "before": line.rstrip("\n"), "after": new.rstrip("\n")})
+        out.append(new)
+    return "".join(out), records
+
+
+def _definition_destination(classes: dict, slug: str, where: str, *,
+                            strict: bool) -> tuple[str, str]:
+    """The definition file's post-cleanup root and filename for a referenced slug.
+
+    An `.specify/anchoring/<slug>/goal.md` reference is in the Anchor store by
+    construction, so an unclassified slug still maps to the Anchor form; a retired
+    root reference has no such anchor, so an unclassified slug is an input error.
+    """
+    layer = (_class_for_slug(classes, slug, where) if strict
+             else classes.get(slug))
+    if layer is None:
+        return ".specify/anchoring", "anchor.md"
+    root, renames = _TEAM_LAYER_TARGETS[layer]
+    return root, "anchor.md" if renames else "goal.md"
+
+
+def _map_team_definition_line(line: str, classes: dict, *,
+                              path: str = "") -> tuple[str, list[str]]:
+    """Apply C-46 N-8…N-10 to ONE line of the whole definition (frontmatter too)."""
+    rules: list[str] = []
+    new = line
+    if _RETIRED_TEAM_FIELD.search(new):
+        new = _RETIRED_TEAM_FIELD.sub("anchor_slug", new)
+        rules.append("N-8")
+    while True:
+        match = _TEAM_DEFINITION_REF.search(new)
+        if not match:
+            break
+        slug = match.group("slug")
+        root, filename = _definition_destination(
+            classes, slug, path or "a team definition",
+            strict=match.group("root") == "goal")
+        new = new[:match.start()] + f"{root}/{slug}/{filename}" + new[match.end():]
+        rules.append("N-9")
+    delivery = _TEAM_DELIVERY_DIR.search(new)
+    if delivery:
+        slug = delivery.group("slug")
+        root, _filename = _definition_destination(
+            classes, slug, path or "a team definition", strict=True)
+        new = (new[:delivery.start()] + delivery.group("lead")
+               + f"{root}/{slug}/summary/" + new[delivery.end():])
+        rules.append("N-10")
+    return new, rules
+
+
+def _map_team_definition(text: str, *, path: str = "",
+                         classes: dict) -> tuple[str, list[dict]]:
+    """C-46 N-8…N-10 over the whole definition; N-1…N-7 stay body-scoped."""
+    out: list[str] = []
+    records: list[dict] = []
+    for line_no, line in enumerate(text.splitlines(keepends=True), 1):
+        new, rules = _map_team_definition_line(line, classes, path=path)
+        if new != line:
+            records.append({"path": path, "line": line_no, "rule": "+".join(rules),
+                            "before": line.rstrip("\n"), "after": new.rstrip("\n")})
+        out.append(new)
+    return "".join(out), records
+
+
+def _team_cleanup_scope(repo_root: Path, data: dict) -> list[tuple[str, str]]:
+    """(team_slug, bound_slug) for every team this cleanup touches, in slug order.
+
+    A team that carries neither a binding nor a classification row is never touched
+    (C-45: the 4 unbound teams stay byte-identical). A classified team keeps its row
+    after R3 removed the binding, so a second run still reports it.
+    """
+    live = _team_binding_slugs(Path(repo_root))
+    classified = {row["slug"]: row for row in data.get("teams") or []
+                  if isinstance(row, dict)}
+    rows: list[tuple[str, str]] = []
+    for team_slug in sorted(set(live) | set(classified)):
+        bound = live.get(team_slug)
+        if bound is None and team_slug in classified:
+            bound = str(classified[team_slug].get("bound_slug") or "")
+        if bound is None:
+            continue
+        rows.append((team_slug, bound))
+    return rows
+
+
+def _set_frontmatter_scalar(text: str, key: str, value: str) -> tuple[str, bool]:
+    """Set one top-level frontmatter scalar in place; a missing key lands after `slug:`."""
+    line_no = _frontmatter_key_line(text, key)
+    lines = text.splitlines(keepends=True)
+    if line_no is not None:
+        old = lines[line_no - 1]
+        ending = "\n" if old.endswith("\n") else ""
+        new = f"{key}: {value}{ending}"
+        if old == new:
+            return text, False
+        lines[line_no - 1] = new
+        return "".join(lines), True
+    anchor_line = _frontmatter_key_line(text, "slug") or 1
+    ending = "\n" if lines[anchor_line - 1].endswith("\n") else "\n"
+    lines.insert(anchor_line, f"{key}: {value}{ending}")
+    return "".join(lines), True
+
+
+def _remove_binding_line(text: str) -> tuple[str, int | None]:
+    """Remove the single frontmatter binding line, whichever key it still carries."""
+    for key in _TEAM_BINDING_KEYS:
+        line_no = _frontmatter_key_line(text, key)
+        if line_no is None:
+            continue
+        lines = text.splitlines(keepends=True)
+        del lines[line_no - 1]
+        return "".join(lines), line_no
+    return text, None
+
+
+def _plan_team_step(repo_root: Path, team_slug: str, bound: str, classes: dict) -> dict:
+    """C-45 / C-46 — the structural rename and the body normalization for one team."""
+    path = _team_definition(repo_root, team_slug)
+    if not path.is_file():
+        raise GoalNotFound(f"source-missing: {_relative(repo_root, path)} is absent")
+    text = path.read_text(encoding="utf-8")
+    front, body = _frontmatter_span(text)
+    if not front:
+        raise GoalInvalid(f"invalid-state: {_relative(repo_root, path)} has no "
+                          "frontmatter block, so the binding cannot be addressed")
+    rel_path = _relative(repo_root, path)
+    rename_line = _frontmatter_key_line(text, "goal_slug")
+    rename = None
+    new_text = text
+    if rename_line is not None:
+        old = front.splitlines(keepends=True)[rename_line - 1]
+        after = re.sub(r"^goal_slug:", "anchor_slug:", old, count=1)
+        rename = {"path": rel_path, "line": rename_line, "rule": "C-45",
+                  "before": old.rstrip("\n"), "after": after.rstrip("\n")}
+        new_text = text.replace(old, after, 1)
+    mapped_body, body_records = _map_team_body(
+        body, first_line=front.count("\n") + 1, path=rel_path, classes=classes)
+    if body_records:
+        new_text = new_text[:len(new_text) - len(body)] + mapped_body
+    new_text, definition_records = _map_team_definition(
+        new_text, path=rel_path, classes=classes)
+    records = ([rename] if rename else []) + body_records + definition_records
+    if rename and (body_records or definition_records):
+        result = "rename+normalize"
+    elif rename:
+        result = "rename"
+    elif body_records or definition_records:
+        result = "normalize"
+    else:
+        result = "already-normalized"
+    normalized_lines = len({record["line"] for record in body_records + definition_records})
+    receipt_path = path.parent / BINDING_RENAME_RECEIPT_NAME
+    return {
+        "kind": "team", "slug": team_slug, "bound_slug": bound, "result": result,
+        "rename": rename, "normalized_lines": normalized_lines,
+        "receipt_path": _relative(repo_root, receipt_path),
+        "_path": path, "_text": text, "_new_text": new_text, "_records": records,
+        "_receipt": receipt_path,
+    }
+
+
+def _apply_team_step(repo_root: Path, row: dict) -> None:
+    """Write the renamed/normalized definition and its per-line receipt (idempotent).
+
+    The receipt is the append-only record of every declared rewrite this team has
+    received, so a later declared rule (a C-46 extension) adds rows instead of being
+    refused. An exact duplicate adds nothing; the definition is still rewritten when
+    a measured rewrite reappears (a reverted line is repaired, not re-recorded).
+    """
+    if not row["_records"]:
+        return
+    existing = _read_json_file(row["_receipt"])
+    prior = [] if existing is None else list(existing.get("lines") or [])
+    known = {(r.get("path"), r.get("line"), r.get("rule"),
+              r.get("before"), r.get("after")) for r in prior}
+    additions = [r for r in row["_records"]
+                 if (r["path"], r["line"], r["rule"], r["before"], r["after"])
+                 not in known]
+    _atomic_write_text(row["_path"], row["_new_text"])
+    if existing is None or additions:
+        _write_json(row["_receipt"], {
+            "schema": BINDING_RENAME_RECEIPT_SCHEMA,
+            "team_slug": row["slug"],
+            "bound_slug": row["bound_slug"],
+            "engine": _engine_identity(),
+            "timestamp": _utc_now(),
+            "lines": prior + additions,
+        })
+
+
+def _plan_disposition(repo_root: Path, team_slug: str, bound: str, row: dict) -> dict:
+    """C-47 — the projected post-state of one team disposition (P7's decision)."""
+    rule = row["disposition"]
+    path = _team_definition(repo_root, team_slug)
+    if not path.is_file():
+        raise GoalNotFound(f"source-missing: {_relative(repo_root, path)} is absent")
+    text = path.read_text(encoding="utf-8")
+    binding_present = any(_frontmatter_key_line(text, key) is not None
+                          for key in _TEAM_BINDING_KEYS)
+    meta, _start, _end = read_frontmatter_subset(text)
+    archived = str(meta.get("lifecycle_state") or "").strip() == "archived"
+    anchor = definition_path(repo_root, bound)
+    acted: list[str] = []
+    if rule == "R1":
+        # No team qualifies in this feature; the rule still refuses a repoint onto a
+        # definition that does not exist rather than recording a false claim.
+        if not anchor.is_file():
+            raise GoalInvalid(
+                f"conflict: R1 for team {team_slug!r} names {bound!r} but no Anchor "
+                f"exists at {_relative(repo_root, anchor)}")
+        needed = False
+    elif rule == "R2":
+        needed = not anchor.is_file()
+        if needed:
+            acted.append("Anchor created")
+    else:
+        needed = not archived or binding_present
+        if not archived:
+            acted.append("lifecycle_state: archived")
+        if binding_present:
+            acted.append("binding line removed")
+    receipt_path = path.parent / DISPOSITION_RECEIPT_NAME
+    if not receipt_path.is_file():
+        needed = True
+    return {"team_slug": team_slug, "bound_slug": bound, "rule": rule,
+            "state": "apply" if needed else "already-satisfied",
+            "reason": " ".join(str(row.get("reason") or "").split()),
+            "acted": acted, "receipt_path": _relative(repo_root, receipt_path),
+            "_path": path, "_receipt": receipt_path}
+
+
+def _apply_disposition(repo_root: Path, row: dict) -> None:
+    """Write the disposition's terminal state, then its receipt (never the reverse).
+
+    R2's Anchor was created by P3 before this phase runs; here only the receipt lands.
+    """
+    path = row["_path"]
+    text = path.read_text(encoding="utf-8")
+    acted = list(row["acted"])
+    if row["rule"] == "R3":
+        meta, _start, _end = read_frontmatter_subset(text)
+        if str(meta.get("lifecycle_state") or "").strip() != "archived":
+            text, changed = _set_frontmatter_scalar(text, "lifecycle_state", "archived")
+            if changed and "lifecycle_state: archived" not in acted:
+                acted.append("lifecycle_state: archived")
+        text, removed = _remove_binding_line(text)
+        if removed is not None and "binding line removed" not in acted:
+            acted.append("binding line removed")
+        if text != path.read_text(encoding="utf-8"):
+            _atomic_write_text(path, text)
+    if not row["_receipt"].is_file():
+        _write_json(row["_receipt"], {
+            "schema": DISPOSITION_RECEIPT_SCHEMA,
+            "team_slug": row["team_slug"],
+            "bound_slug": row["bound_slug"],
+            "disposition": row["rule"],
+            "state": "apply",
+            "reason": row["reason"],
+            "acted": acted,
+            "timestamp": _utc_now(),
+            "engine": _engine_identity(),
+        })
+
+
+# ---- C-44 P8: self-checks (whole run) ---------------------------------------
+
+def _exists_after(path: Path, removed: set, created: set) -> bool:
+    """Path existence in the projected post-state (a removed ancestor removes children)."""
+    if path in created:
+        return True
+    for candidate in (path, *path.parents):
+        if candidate in removed:
+            return False
+    return path.exists()
+
+
+def _cleanup_projection(repo_root: Path, decisions: list[dict], team_rows: list[dict],
+                        dispositions: list[dict]) -> tuple[set, set]:
+    """The paths the plan removes and creates, so `--check` judges the post-state."""
+    removed: set = set()
+    created: set = set()
+    for row in decisions:
+        paths = row.get("_paths") or {}
+        action = row.get("action")
+        if action in ("migrate", "archive", "resume-receipt", "resume-remove"):
+            removed.add(paths["source"])
+            removed.add(paths["source_dir"])
+            created.add(paths["target"])
+            created.add(paths["receipt"])
+            if row.get("_move_summary"):
+                source_summary = paths["source_dir"] / SUMMARY_DIRNAME
+                if source_summary.is_dir():
+                    removed.add(source_summary)
+                    created.add(paths["target"].parent / SUMMARY_DIRNAME)
+        elif action in ("rename", "rename+normalize"):
+            removed.add(paths["source"])
+            created.add(paths["target"])
+            if action == "rename+normalize":
+                created.add(paths["receipt"])
+        elif action == "normalize":
+            created.add(paths["receipt"])
+    for row in team_rows:
+        if row["_records"]:
+            created.add(row["_receipt"])
+    for row in dispositions:
+        created.add(row["_receipt"])
+        if row["rule"] == "R2" and "Anchor created" in row["acted"]:
+            created.add(definition_path(repo_root, row["bound_slug"]))
+    return removed, created
+
+
+def _cleanup_self_checks(repo_root: Path, decisions: list[dict], team_rows: list[dict],
+                         dispositions: list[dict]) -> list[dict]:
+    """C-44 P8 — four whole-run assertions over the projected post-state."""
+    repo_root = Path(repo_root)
+    removed, created = _cleanup_projection(repo_root, decisions, team_rows, dispositions)
+    checks: list[dict] = []
+
+    # FR-064 — no retired definition file survives in the Anchor store.
+    root = anchor_root(repo_root)
+    leftover = sorted(
+        _relative(repo_root, child / "goal.md")
+        for child in (sorted(root.iterdir()) if root.is_dir() else [])
+        if child.is_dir() and _exists_after(child / "goal.md", removed, created))
+    checks.append({"name": "anchor-store-purity", "ok": not leftover,
+                   "detail": ("no goal.md remains in the Anchor store" if not leftover
+                              else "goal.md remains: " + ", ".join(leftover))})
+
+    # FR-066 — every binding that survives the cleanup resolves to an Anchor.
+    unresolved: list[str] = []
+    rules = {row["team_slug"]: row["rule"] for row in dispositions}
+    for row in team_rows:
+        if rules.get(row["slug"]) == "R3":
+            continue      # C-47 removes the binding line; nothing is left to resolve
+        anchor = definition_path(repo_root, row["bound_slug"])
+        if not _exists_after(anchor, removed, created):
+            unresolved.append(f"{row['slug']} -> {row['bound_slug']}")
+    checks.append({"name": "bindings-resolve", "ok": not unresolved,
+                   "detail": ("every anchor_slug resolves" if not unresolved
+                              else "unresolved: " + ", ".join(unresolved))})
+
+    # FR-068 — every receipt the plan owes exists after the run.
+    missing: list[str] = []
+    receipt_actions = ("migrate", "archive", "resume-receipt", "resume-remove",
+                       "rename+normalize", "normalize")
+    for row in decisions:
+        if row.get("action") in receipt_actions:
+            receipt = row["_paths"]["receipt"]
+            if not _exists_after(receipt, removed, created):
+                missing.append(_relative(repo_root, receipt))
+    for row in team_rows:
+        if row["_records"] and not _exists_after(row["_receipt"], removed, created):
+            missing.append(row["receipt_path"])
+    for row in dispositions:
+        if not _exists_after(row["_receipt"], removed, created):
+            missing.append(row["receipt_path"])
+    checks.append({"name": "receipts-complete", "ok": not missing,
+                   "detail": ("every owed receipt is present" if not missing
+                              else "missing: " + ", ".join(missing))})
+
+    # FR-049 / C-48 — a derived tree never outlives its definition.
+    orphans: list[str] = []
+    for store_root, definition_name in (
+            (anchor_root(repo_root), definition_filename("anchor")),
+            (goals_root(repo_root), definition_filename("goals")),
+            (_cleanup_archive_root(repo_root), definition_filename("goals"))):
+        if not store_root.is_dir():
+            continue
+        for child in sorted(store_root.iterdir()):
+            summary = child / SUMMARY_DIRNAME
+            if not child.is_dir() or not _exists_after(summary, removed, created):
+                continue
+            if not _exists_after(child / definition_name, removed, created):
+                orphans.append(_relative(repo_root, summary))
+    checks.append({"name": "orphan-summary", "ok": not orphans,
+                   "detail": ("no summary tree outlives its definition" if not orphans
+                              else "orphan-summary: " + ", ".join(orphans))})
+    return checks
+
+
+def _self_check_error(checks: list[dict]) -> str:
+    return "; ".join(f"{check['name']}: {check['detail']}"
+                     for check in checks if not check["ok"])
+
+
+# ---- applying --------------------------------------------------------------
+
+def _fault_cleanup() -> str | None:
+    value = os.environ.get(CLEANUP_FAULT_ENV)
+    return value if value in CLEANUP_FAULT_STEPS else None
+
+
+def _migration_receipt_body(row: dict, *, digest_source: str, digest_target: str,
+                            summary: str, phase: str = "complete") -> dict:
+    return {
+        "schema": MIGRATION_RECEIPT_SCHEMA,
+        "action": RECEIPT_ACTIONS[row["_action_name"]],
+        "source_path": row["source_path"],
+        "target_path": row["target_path"],
+        "concept_digest_source": digest_source,
+        "concept_digest_target": digest_target,
+        "mapping_version": CLEANUP_MAPPING_VERSION,
+        "result_identity": row["slug"],
+        "engine": _engine_identity(),
+        "timestamp": _utc_now(),
+        "delete_policy": DELETE_POLICY,
+        "targets": row.get("_targets", []),
+        "summary": summary,
+        "phase": phase,
+    }
+
+
+def _move_summary_tree(source_dir: Path, target_dir: Path) -> str:
+    summary = source_dir / SUMMARY_DIRNAME
+    if not summary.is_dir():
+        return "absent"
+    destination = target_dir / SUMMARY_DIRNAME
+    if destination.exists():
+        raise GoalInvalid(
+            f"conflict: summary trees exist at both {summary} and {destination}; the "
+            "move refuses to merge or overwrite them")
+    destination.parent.mkdir(parents=True, exist_ok=True)
+    shutil.move(str(summary), str(destination))
+    return "moved"
+
+
+def _write_json(path: Path, body: dict) -> None:
+    _atomic_write_text(path, json.dumps(body, ensure_ascii=False, indent=2) + "\n")
+
+
+def _apply_anchor(repo_root: Path, row: dict) -> None:
+    paths = row["_paths"]
+    source, target = paths["source"], paths["target"]
+    if source.is_file() and not target.is_file():
+        # C-38 sub-step 1: the rename changes the file name and nothing else.
+        source.rename(target)
+    text = target.read_text(encoding="utf-8")
+    front, body = _frontmatter_span(text)
+    mapped_body, records = _map_anchor_body(
+        body, first_line=front.count("\n") + 1, path=row["target_path"])
+    if not records:
+        return
+    before_digest = migration_digest(text, mapping="anchor")
+    after_digest = migration_digest(front + mapped_body, mapping="anchor")
+    if before_digest != after_digest:
+        raise GoalInvalid(
+            f"digest-mismatch: normalizing {row['target_path']} changed the concept "
+            f"projection ({before_digest} -> {after_digest}); the source is left as it was")
+    _atomic_write_text(target, front + mapped_body)
+    _write_json(paths["receipt"], {
+        "schema": BODY_RECEIPT_SCHEMA,
+        "action": "anchor-body-normalization",
+        "path": row["target_path"],
+        "concept_digest_before_normalization": before_digest,
+        "concept_digest_after_normalization": after_digest,
+        "engine": _engine_identity(),
+        "timestamp": _utc_now(),
+        "lines": records,
+    })
+    row["normalized_lines"] = len(records)
+
+
+def _apply_move(repo_root: Path, row: dict) -> None:
+    paths = row["_paths"]
+    source, target = paths["source"], paths["target"]
+    fault = _fault_cleanup()
+    action = row["action"]
+    if action == "noop":
+        return
+    if action in ("migrate", "archive", "resume-receipt"):
+        if not target.is_file():
+            # C-42 `write-target`: the archive copy is the whole tree, the migration's
+            # is the mapped definition.
+            if row["_action_name"] == "archive":
+                if target.parent.exists():
+                    raise GoalInvalid(
+                        f"conflict: {_relative(repo_root, target.parent)} exists; the "
+                        "archive copy refuses to overwrite it")
+                target.parent.parent.mkdir(parents=True, exist_ok=True)
+                shutil.copytree(paths["source_dir"], target.parent)
+            else:
+                text = row["_source_text"]
+                front, body = _frontmatter_span(text)
+                mapped_body, _targets, _present = _map_goal_body(body)
+                target.parent.mkdir(parents=True, exist_ok=True)
+                _atomic_write_text(target, front + mapped_body)
+            if fault == "write-target":
+                raise _CleanupInterrupted("write-target", row)
+        if row["_move_summary"]:
+            if (paths["source_dir"] / SUMMARY_DIRNAME).is_dir():
+                row["summary"] = _move_summary_tree(paths["source_dir"], target.parent)
+            elif (target.parent / SUMMARY_DIRNAME).is_dir():
+                row["summary"] = "moved"
+            else:
+                row["summary"] = "absent"
+        else:
+            row["summary"] = ("moved" if (target.parent / SUMMARY_DIRNAME).is_dir()
+                              else "absent")
+        if not paths["receipt"].is_file():
+            # C-42 `write-receipt`: never before the target, never after the removal.
+            if row.get("_source_digest") is None:
+                row["_source_digest"] = migration_digest(
+                    source.read_text(encoding="utf-8"), mapping=row["_mapping"])
+            target_digest = migration_digest(target.read_text(encoding="utf-8"),
+                                             mapping=row["_mapping"])
+            if row["_source_digest"] != target_digest:
+                raise GoalInvalid(
+                    f"digest-mismatch: {row['source_path']} projects to "
+                    f"{row['_source_digest']} but {row['target_path']} projects to "
+                    f"{target_digest}; the source is not removed")
+            _write_json(paths["receipt"], _migration_receipt_body(
+                row, digest_source=row["_source_digest"],
+                digest_target=target_digest, summary=row["summary"]))
+            if fault == "write-receipt":
+                raise _CleanupInterrupted("write-receipt", row)
+    if row["_action_name"] == "archive":
+        # The whole tree moved; the source copy goes only after the target + receipt exist.
+        if paths["source_dir"].is_dir():
+            shutil.rmtree(paths["source_dir"])
+        elif source.is_file():
+            source.unlink()
+    else:
+        if source.is_file():
+            source.unlink()
+        try:
+            paths["source_dir"].rmdir()
+        except OSError:
+            row["source_dir_remaining"] = _relative(repo_root, paths["source_dir"])
+
+
+def _cleanup_public(row: dict) -> dict:
+    return {key: value for key, value in row.items() if not key.startswith("_")}
+
+
+def cleanup_store(repo_root: Path, *, apply: bool, classification_path: Path) -> dict:
+    """C-29 / C-36…C-49 — plan every entry and team, then (on apply) act in C-44 order."""
+    repo_root = Path(repo_root)
+    data = load_classification(repo_root, Path(classification_path))
+    decisions = [_plan_cleanup_entry(repo_root, entry) for entry in data["entries"]]
+    decisions.sort(key=lambda row: (row["kind"], row["slug"]))
+
+    # C-46 — the layer a body reference maps to is the class the classification gave
+    # its slug; an R2 Anchor does not exist yet but is an Anchor by construction.
+    classes = {entry["slug"]: entry["class"] for entry in data["entries"]}
+    disposition_input = {row["slug"]: row for row in data["teams"]}
+    for row in disposition_input.values():
+        if row["disposition"] == "R2":
+            classes.setdefault(str(row.get("bound_slug") or ""), "anchor")
+
+    scope = _team_cleanup_scope(repo_root, data)
+    team_rows = [_plan_team_step(repo_root, team_slug, bound, classes)
+                 for team_slug, bound in scope]
+    dispositions = [_plan_disposition(repo_root, team_slug, bound,
+                                      disposition_input[team_slug])
+                    for team_slug, bound in scope if team_slug in disposition_input]
+
+    # C-48 — an orphan or a non-resolvable projection refuses the run before any write.
+    checks = _cleanup_self_checks(repo_root, decisions, team_rows, dispositions)
+    if apply and any(not check["ok"] for check in checks):
+        raise GoalInvalid(f"invalid-state: the projected post-state fails its own "
+                          f"self-checks ({_self_check_error(checks)}); nothing is written")
+
+    interrupted: dict | None = None
+    if apply:
+        done: list[dict] = []
+        for row in decisions:
+            try:
+                if row["kind"] == "anchor":
+                    _apply_anchor(repo_root, row)
+                else:
+                    _apply_move(repo_root, row)
+            except _CleanupInterrupted as exc:
+                receipt_path = exc.row["_paths"]["receipt"]
+                interrupted = {
+                    "result": "interrupted",
+                    "error": (f"interrupted: {exc.row['kind']} {exc.row['slug']!r} stopped "
+                              f"after the {exc.phase} phase; a second call resumes at "
+                              f"the next phase ({', '.join(CLEANUP_PHASES)})"),
+                    "reached_phase": exc.phase,
+                    "target_path": exc.row["target_path"],
+                    "receipt_path": _relative(repo_root, receipt_path),
+                    "target_exists": exc.row["_paths"]["target"].is_file(),
+                }
+                row_copy = dict(_cleanup_public(row))
+                row_copy["result"] = "interrupted"
+                done.append(row_copy)
+                decisions = done
+                break
+            done.append(row)
+        else:
+            decisions = done
+
+    if apply and interrupted is None:
+        # P3 — R2's Anchor is created through the engine's own `migrate` action.
+        for row in dispositions:
+            if row["rule"] == "R2" and "Anchor created" in row["acted"]:
+                migrate_team(repo_root, row["team_slug"])
+        # P5 / P6 — structural rename, then body normalization, per team.
+        for row in team_rows:
+            _apply_team_step(repo_root, row)
+        # P7 — dispositions last: the receipt records a state the file already holds.
+        for row in dispositions:
+            _apply_disposition(repo_root, row)
+        checks = _cleanup_self_checks(repo_root, decisions, team_rows, dispositions)
+
+    results = sorted({row["result"] for row in decisions})
+    team_results = sorted({row["result"] for row in team_rows})
+    payload: dict = {
+        "action": "cleanup",
+        "mode": "apply" if apply else "check",
+        "decisions": [_cleanup_public(row) for row in decisions],
+        "teams": [_cleanup_public(row) for row in team_rows],
+        "dispositions": [{key: value for key, value in row.items()
+                          if not key.startswith("_")} for row in dispositions],
+        "self_checks": checks,
+        "verdict": "ok" if all(check["ok"] for check in checks) else "self-check-failed",
+        "counts": {name: sum(1 for row in decisions if row["result"] == name)
+                   for name in results},
+        "team_counts": {name: sum(1 for row in team_rows if row["result"] == name)
+                        for name in team_results},
+        "disposition_counts": {state: sum(1 for row in dispositions
+                                          if row["state"] == state)
+                               for state in TEAM_DISPOSITION_STATES},
+    }
+    if interrupted:
+        payload.update(interrupted)
+    return payload
+
+
+# --------------------------------------------------------------------------
 # 094 — declaration-driven read actions (command family, handoff decision)
 #
 # Both actions read their values through the declaration layer's one parser and
@@ -2203,6 +3871,18 @@ DECLARED_SUBSET = "declaration-subset/v1"
 DEGRADED_OWNER = "owner-unavailable"
 DECLARATION_INVALID = "declaration-invalid"
 TASK_ROW_LINE = re.compile(r"^- \[[ xX>~]\]\s+\S+")
+
+#: 101 C-33 — contract layer key -> the command stem that owns that layer. Grounded in
+#: the definition filename mapping (`DEFINITION_FILENAMES`), so it is a projection, not a
+#: second command list: the anchor layer's entry command is `anchor`, and so on.
+LAYER_ENTRY_COMMANDS = {key: Path(definition_filename(layer)).stem
+                        for key, layer in (("anchor", "anchor"), ("goal", "goals"),
+                                           ("team", "teams"))}
+MODE_COMMANDS = ("anchor", "goal")
+ANCHOR_ONLY_MODE = "anchor-only-mode"
+GOAL_ONLY_MODE = "goal-only-mode"
+UNKNOWN_MODE = "unknown-mode"
+ARGUMENT_HINT_LINE = re.compile(r"(?m)^argument-hint:\s*(?P<hint>.+)$")
 
 
 def _declaration_reader():
@@ -2289,6 +3969,19 @@ def _flow_class_lookup(repo_root: Path, unit_id: str):
     return record, None, None, EXIT_OK
 
 
+def _family_member(repo_root: Path, command: str, additions: list[str]) -> bool:
+    """C-71/C-72 in one predicate: carrier present AND (ledger row OR declared addition).
+
+    It never re-implements the class table — the verdict comes from `_flow_class_lookup`.
+    """
+    carrier = (repo_root / "templates" / "commands" / f"{command}.md").is_file()
+    record, _label, _detail, lookup_exit = _flow_class_lookup(
+        repo_root, f"{UNIT_ID_PREFIX}{command}")
+    if lookup_exit != EXIT_OK or record is None:
+        return False
+    return bool(carrier and (record.get("source") == "ledger" or command in additions))
+
+
 def command_family(repo_root: Path, command: str):
     """(payload, exit) for `command-family --command <name>` (C-71…C-77).
 
@@ -2297,6 +3990,12 @@ def command_family(repo_root: Path, command: str):
     whose carrier exists (C-77); an absent carrier keeps a command out of the
     family without failing the read (C-72/C-75), and a degraded lookup refuses
     with exit 2 rather than guessing.
+
+    `layers` (101 C-33 / FR-027) answers the same question per definition layer instead
+    of once: a layer is live for this command when the named command is a family member
+    and that layer's own entry command is one too. The entry command is the stem of the
+    layer's definition filename (grounded naming), so no second command list exists and
+    the disjunction of the three flags stays equal to `in_family`.
     """
     repo_root = Path(repo_root)
     unit_id = f"{UNIT_ID_PREFIX}{command}"
@@ -2319,7 +4018,6 @@ def command_family(repo_root: Path, command: str):
         else:
             additions = [str(name) for name in statement]
     record, lookup_label, lookup_detail, lookup_exit = _flow_class_lookup(repo_root, unit_id)
-    carrier = (repo_root / "templates" / "commands" / f"{command}.md").is_file()
     payload = {
         "command": command,
         "unit_id": unit_id,
@@ -2334,9 +4032,85 @@ def command_family(repo_root: Path, command: str):
     if lookup_exit != EXIT_OK:
         payload["error"] = {"label": lookup_label, "detail": lookup_detail}
         return payload, EXIT_INPUT_ERROR
-    payload["in_family"] = bool(carrier and (payload["source"] == "ledger"
-                                             or command in additions))
+    payload["in_family"] = _family_member(repo_root, command, additions)
+    layers = {key: False for key in LAYER_ENTRY_COMMANDS}
+    if payload["in_family"]:
+        for key, stem in LAYER_ENTRY_COMMANDS.items():
+            layers[key] = _family_member(repo_root, stem, additions)
+    payload["layers"] = layers
     return payload, EXIT_OK
+
+
+def _declared_modes(repo_root: Path, command: str) -> tuple[Path, list[str]]:
+    """The mode set a canonical command template declares, read from its `argument-hint`.
+
+    One owner for "which modes a command declares": the template frontmatter. This
+    action never carries a second mode list, so a mode added to a template is accepted
+    here without touching the engine and a mode removed there stops being accepted.
+    """
+    path = Path(repo_root) / "templates" / "commands" / f"{command}.md"
+    if not path.is_file():
+        raise GoalError(
+            f"template-missing: {path} — command-mode derives both mode sets from the "
+            "canonical templates' argument-hint and carries no second list")
+    match = ARGUMENT_HINT_LINE.search(path.read_text(encoding="utf-8"))
+    if match is None:
+        raise GoalError(
+            f"mode-list-unavailable: {path} declares no argument-hint line, so the mode "
+            "set cannot be derived")
+    bracket = re.search(r"\[([^\]]+)\]", match.group("hint"))
+    if bracket is None:
+        raise GoalError(
+            f"mode-list-unavailable: {path}'s argument-hint carries no bracketed mode "
+            "group")
+    modes = [part.strip().strip("[]<>") for part in bracket.group(1).split("|")]
+    return path, [mode for mode in modes if mode]
+
+
+def command_mode(repo_root: Path, command: str, mode: str):
+    """(payload, exit) for `command-mode --command <anchor|goal> --mode <mode>` (C-15).
+
+    Zero writes. The two mode sets come from the canonical templates' `argument-hint`;
+    a mode the named command declares exits 0, a mode the OTHER command declares is the
+    named rejection (`anchor-only-mode` + `/speckit.anchor` on stderr), and a mode
+    neither declares is `unknown-mode`. Nothing here ever falls back to a read rendering.
+    """
+    repo_root = Path(repo_root)
+    template, modes = _declared_modes(repo_root, command)
+    try:
+        template_ref = template.relative_to(repo_root).as_posix()
+    except ValueError:
+        template_ref = str(template)
+    payload = {"command": command, "mode": mode, "template": template_ref,
+               "modes": modes, "verdict": None, "message": ""}
+    if mode in modes:
+        payload["verdict"] = "ok"
+        return payload, EXIT_OK
+    other = "goal" if command == "anchor" else "anchor"
+    try:
+        _other_template, other_modes = _declared_modes(repo_root, other)
+    except GoalError:
+        # The other command's template may not exist yet (the surface is being split);
+        # an absent set declares nothing, so the mode falls through to `unknown-mode`
+        # rather than turning a classification question into a missing-file error.
+        other_modes = []
+    if mode in other_modes:
+        if command == "goal":
+            literal, correct_entry = ANCHOR_ONLY_MODE, "/speckit.anchor"
+        else:
+            literal, correct_entry = GOAL_ONLY_MODE, "/speckit.goal"
+        payload["verdict"] = literal
+        payload["message"] = (
+            f"{literal}: mode {mode!r} is an Anchor-only mode — it is declared by "
+            f"{correct_entry} and not by /speckit.{command}; invoke {correct_entry} "
+            "instead. Nothing is written and the call never falls back to a read view.")
+        return payload, EXIT_INPUT_ERROR
+    payload["verdict"] = UNKNOWN_MODE
+    payload["message"] = (
+        f"{UNKNOWN_MODE}: mode {mode!r} is declared by neither /speckit.{command} nor "
+        f"/speckit.{other}; the declared sets come from the canonical templates' "
+        "argument-hint (nothing is written)")
+    return payload, EXIT_INPUT_ERROR
 
 
 def handoff_decision(repo_root: Path, tasks_path: Path):
@@ -2445,7 +4219,7 @@ def handoff_ref(repo_root: Path, handoff_path: Path) -> dict:
     meta, _start, _end = read_frontmatter_subset(text)
     resolved: dict[str, Path] = {}
     unresolved: list[str] = []
-    for key, layer, filename in (("goal_slug", ARCHIVE_DIRNAME, DEFINITION_FILENAME),
+    for key, layer, filename in (("goal_slug", ARCHIVE_DIRNAME, definition_filename("anchor")),
                                  ("team_slug", TEAM_DIRNAME, "team.md")):
         value = str(meta.get(key) or "").strip()
         path = (Path(repo_root) / layer / value / filename
@@ -2539,8 +4313,49 @@ def _run_archive_action(args, repo_root: Path) -> int:
     return EXIT_OK
 
 
+def _run_cleanup_action(args, repo_root: Path) -> int:
+    """Dispatch the cleanup group; its exit codes are C-30's single meanings."""
+    try:
+        payload = cleanup_store(repo_root, apply=bool(args.apply),
+                                classification_path=Path(args.classification))
+    except GoalNotFound as exc:
+        _emit({"error": str(exc)}, args.json)
+        return EXIT_NOT_FOUND
+    except GoalInvalid as exc:
+        _emit({"error": str(exc)}, args.json)
+        return EXIT_INVALID
+    except GoalError as exc:
+        _emit({"error": str(exc)}, args.json)
+        return EXIT_INPUT_ERROR
+    _emit(payload, args.json)
+    if payload.get("result") == "interrupted":
+        return EXIT_NOT_FOUND
+    if payload.get("verdict") == "self-check-failed":
+        return EXIT_INVALID
+    return EXIT_OK
+
+
 def _run_declaration_action(args, repo_root: Path) -> int:
-    """Dispatch the 094 declaration read actions; they touch no archive layer."""
+    """Dispatch the 094/101 declaration read actions; they touch no archive layer."""
+    if args.action == "command-mode":
+        try:
+            payload, code = command_mode(repo_root, args.command_name, args.mode)
+        except GoalError as exc:
+            _emit({"error": str(exc)}, args.json)
+            return EXIT_INPUT_ERROR
+        if code != EXIT_OK:
+            # C-15: the refusal literal and the correct entry MUST reach stderr even
+            # when --json is in play — the caller's branch reads the stream, not the JSON.
+            print(payload["message"], file=sys.stderr)
+            if args.json:
+                print(json.dumps(payload, ensure_ascii=False, indent=2))
+            return code
+        if args.json:
+            print(json.dumps(payload, ensure_ascii=False, indent=2))
+        else:
+            print(f"/speckit.{args.command_name} {args.mode}: declared "
+                  f"(modes: {', '.join(payload['modes'])})")
+        return EXIT_OK
     if args.action == "command-family":
         payload, code = command_family(repo_root, args.command_name)
     else:
@@ -2567,7 +4382,7 @@ def _run_handoff_action(args, repo_root: Path) -> int:
 
 
 def main(argv: list[str] | None = None) -> int:
-    _sig_guard(argv, declared=['--repo-root', '--json', '--scope', '--spec-dir', '--team', '--objective', '--title', '--criterion', '--boundary', '--set', '--clear', '--drop-inline', '--add', '--check', '--list', '--id', '--target', '--owner', '--owner-id', '--origin', '--dry-run', '--apply', '--command', '--tasks', '--handoff'])  # answer --version / reject an undeclared option
+    _sig_guard(argv, declared=['--repo-root', '--json', '--scope', '--spec-dir', '--team', '--objective', '--title', '--criterion', '--boundary', '--set', '--clear', '--drop-inline', '--add', '--check', '--list', '--id', '--target', '--owner', '--owner-id', '--origin', '--dry-run', '--apply', '--command', '--tasks', '--handoff', '--classification', '--guidance', '--done', '--clear-done', '--mode'])  # answer --version / reject an undeclared option
     # Shared flags are attached to BOTH the top-level parser and every subparser. That does
     # NOT make them position-independent, and the comment here used to claim it did: argparse
     # lets a subparser overwrite a namespace attribute the top level already set, so
@@ -2581,22 +4396,26 @@ def main(argv: list[str] | None = None) -> int:
     common.add_argument("--repo-root", default=None, help="repository root (default: cwd)")
     common.add_argument("--json", action="store_true", help="machine-readable output")
     common.add_argument("--scope", choices=ARCHIVE_SCOPES, default=None,
-                        help="archive layer: goal (.specify/anchoring/), teams "
-                             "(.specify/teams/), or auto (read-only single-layer resolution)")
+                        help="archive layer: anchor (.specify/anchoring/anchor.md), "
+                             "goals (.specify/goals/goal.md), teams (.specify/teams/), "
+                             "or auto (read-only single-layer resolution); the closed "
+                             "member set is owned by .specify/shared/definitions/"
+                             "anchor-definitions.md § Archive Layers")
     common.add_argument("--spec-dir", default=None,
                         help="the spec directory used to resolve origin and validate auto "
                              "inputs (repo-relative or absolute); never decides a landing point")
 
     parser = argparse.ArgumentParser(
-        description="Anchoring (goal) definition engine — stores goal.md definitions "
-                    "in the .specify/anchoring archive and team.md in .specify/teams/.",
+        description="Definition engine — stores anchor.md in the .specify/anchoring "
+                    "archive, goal.md in the .specify/goals archive, and team.md in "
+                    ".specify/teams/.",
         parents=[common],
     )
     _sig_configure(parser)
     sub = parser.add_subparsers(dest="action", required=True)
 
     p_scope = sub.add_parser("resolve-scope", parents=[common],
-                             help="read: resolve the goal/teams/auto archive-layer roots")
+                             help="read: resolve the anchor/goals/teams/auto archive-layer roots")
     p_scope.add_argument("--team", default=None, help="optional team slug for identity-aware auto")
 
     p_create = sub.add_parser("create", parents=[common],
@@ -2620,7 +4439,9 @@ def main(argv: list[str] | None = None) -> int:
     p_check_stmt.add_argument("statement", help="candidate Target statement")
 
     sub.add_parser("list", parents=[common],
-                   help="read: enumerate the anchoring archive")
+                   help="read: enumerate the anchor store (default) or, with "
+                        "--scope goals, the action-level Goal store; --scope teams "
+                        "is refused as scope-not-applicable")
 
     p_status = sub.add_parser("status", parents=[common],
                               help="write: change lifecycle state")
@@ -2645,8 +4466,8 @@ def main(argv: list[str] | None = None) -> int:
                                  f"existing criteria with {NO_CRITERIA_MARKER!r}")
 
     p_migrate = sub.add_parser("migrate", parents=[common],
-                               help="write: derive a definition from a team's inline goal "
-                                    "and reference it")
+                               help="write: derive an Anchor definition from a team's "
+                                    "inline goal and reference it as anchor_slug")
     p_migrate.add_argument("team_slug")
     p_migrate.add_argument("--drop-inline", action="store_true",
                            help="remove the team's inline goal after migrating (default: keep)")
@@ -2717,6 +4538,16 @@ def main(argv: list[str] | None = None) -> int:
     p_handoff.add_argument("--tasks", dest="tasks_path", required=True, metavar="PATH",
                            help="path to the tasks file whose task rows are counted")
 
+    p_mode = sub.add_parser(
+        "command-mode", parents=[common],
+        help="read: does the named command declare this mode? (zero writes; the mode "
+             "sets are derived from the canonical templates' argument-hint; 101 FR-020)")
+    p_mode.add_argument("--command", dest="command_name", required=True,
+                        choices=MODE_COMMANDS,
+                        help="the command whose declared mode set answers (anchor | goal)")
+    p_mode.add_argument("--mode", required=True, metavar="MODE",
+                        help="the mode to judge against that declaration")
+
     p_handoff_ref = sub.add_parser(
         "handoff-ref", parents=[common],
         help="write: validate a handoff contract's goal_slug/team_slug and write the "
@@ -2747,6 +4578,61 @@ def main(argv: list[str] | None = None) -> int:
     backfill_mode.add_argument("--apply", dest="apply", action="store_true",
                                help="insert the binding record on every unbound resident")
 
+    # C-28 — the action-level Goal group: a separate, clearly named group in this one
+    # executable; it writes `.specify/goals/<slug>/goal.md` and nothing else.
+    p_goal_create = sub.add_parser(
+        "goal-create", parents=[common],
+        help="write: add an action-level Goal to .specify/goals/<goal-slug>/goal.md "
+             "(requires at least one --done; guidance gets no GD-2 shape check)")
+    p_goal_create.add_argument("slug")
+    p_goal_create.add_argument("--guidance", required=True, metavar="TEXT",
+                               help="the practical action this Goal guides (step-shaped "
+                                    "text is accepted)")
+    p_goal_create.add_argument("--done", dest="done", action="append", default=[],
+                               metavar="TEXT",
+                               help="one verifiable completion condition; repeatable, "
+                                    "at least one required")
+    p_goal_create.add_argument("--title", default=None, metavar="TEXT",
+                               help="human-readable heading; falls back to the slug")
+
+    sub.add_parser("goal-list", parents=[common],
+                   help="read: enumerate the action-level Goal store")
+
+    p_goal_view = sub.add_parser("goal-view", parents=[common],
+                                 help="read: render one action-level Goal (exit 3 when absent)")
+    p_goal_view.add_argument("slug")
+
+    p_goal_modify = sub.add_parser(
+        "goal-modify", parents=[common],
+        help="write: change guidance or completion conditions, recording the prior value")
+    p_goal_modify.add_argument("slug")
+    p_goal_modify.add_argument("--guidance", default=None, metavar="TEXT")
+    p_goal_modify.add_argument("--done", dest="done", action="append", default=[],
+                               metavar="TEXT", help="replacement completion conditions")
+    p_goal_modify.add_argument("--clear-done", dest="clear_done", action="store_true",
+                               help="deliberately empty the completion conditions")
+
+    p_goal_status = sub.add_parser(
+        "goal-status", parents=[common],
+        help="read (no --set) | write (--set): shared lifecycle; terminal is retained")
+    p_goal_status.add_argument("slug")
+    p_goal_status.add_argument("--set", dest="target_state", default=None,
+                               choices=LIFECYCLE_STATES)
+
+    # C-29 — the cleanup group: its own name, its own input, `--scope` inapplicable.
+    p_cleanup = sub.add_parser(
+        "cleanup", parents=[common],
+        help="read (--check) | write (--apply): the classified definition cleanup "
+             "(anchor rename/normalization, action-goal migration, obsolete archival)")
+    cleanup_mode = p_cleanup.add_mutually_exclusive_group(required=True)
+    cleanup_mode.add_argument("--check", dest="check", action="store_true",
+                              help="perform every read and decision; write nothing")
+    cleanup_mode.add_argument("--apply", dest="apply", action="store_true",
+                              help="execute the plan in the declared phase order")
+    p_cleanup.add_argument("--classification", required=True, metavar="PATH",
+                           help="the classification record read verbatim "
+                                "(schema 101-classification/v1)")
+
     args = parser.parse_args(argv)
     repo_root = Path(args.repo_root or ".").resolve()
     if getattr(args, "kind", None) == "team":
@@ -2756,17 +4642,29 @@ def main(argv: list[str] | None = None) -> int:
 
     if args.action in ("probe-residual", "migrate-archive", "backfill-bindings"):
         return _run_archive_action(args, repo_root)
-    if args.action in ("command-family", "handoff-decision"):
+    if args.action in ("command-family", "command-mode", "handoff-decision"):
         return _run_declaration_action(args, repo_root)
     if args.action == "handoff-ref":
         return _run_handoff_action(args, repo_root)
+    if args.action == "cleanup":
+        # C-29 — the group spans the stores it cleans by design; a layer selector would
+        # contradict that, so it is refused before any read or write.
+        if args.scope is not None:
+            _emit({"error": "scope-not-applicable: the cleanup group spans the anchor, "
+                            "Goal and archive stores by design; --scope does not apply to "
+                            "it and nothing is written"}, args.json)
+            return EXIT_INPUT_ERROR
+        return _run_cleanup_action(args, repo_root)
 
     global _ACTIVE_SCOPE
     _ACTIVE_SCOPE = None
     write_action = args.action in ("create", "status", "objective", "criteria",
-                                   "migrate", "bind")
+                                   "migrate", "bind", "goal-create", "goal-modify",
+                                   "goal-status")
     if args.action == "targets":
         write_action = bool(args.add_statement or args.set_state)
+    if args.action == "goal-status":
+        write_action = args.target_state is not None
     requested_scope = args.scope
     if requested_scope is None:
         if args.action == "resolve-scope":
@@ -2774,18 +4672,25 @@ def main(argv: list[str] | None = None) -> int:
         elif args.action == "run-checks":
             requested_scope = "teams"
         elif args.action in ("bind", "binding"):
-            requested_scope = args.kind
+            # The legacy actions keep their own kind vocabulary; only `--scope` is the
+            # closed four-member surface, so the old kind names translate here instead
+            # of being retired out from under an existing caller.
+            requested_scope = {"goal": "anchor", "team": "teams",
+                               "teams": "teams"}[args.kind]
+        elif args.action in GOAL_ACTIONS:
+            requested_scope = "goals"
         else:
-            requested_scope = "goal"
+            requested_scope = "anchor"
     if requested_scope == "auto" and write_action:
         _emit({"error": "scope-read-only: --scope auto resolves a single archive layer "
-                        "for reads only; name the layer with --scope goal or --scope teams "
-                        "for a write"},
+                        "for reads only; name the layer with --scope anchor, --scope "
+                        "goals or --scope teams for a write"},
               args.json)
         return EXIT_INPUT_ERROR
     team_slug = getattr(args, "team_slug", None) or getattr(args, "team", None)
+    identity_slug = team_slug or getattr(args, "slug", None)
     try:
-        scope_obj = resolve_scope(repo_root, requested_scope, args.spec_dir, team_slug)
+        scope_obj = resolve_scope(repo_root, requested_scope, args.spec_dir, identity_slug)
     except ScopeError as exc:
         _emit({"error": str(exc)}, args.json)
         return EXIT_INPUT_ERROR
@@ -2796,11 +4701,14 @@ def main(argv: list[str] | None = None) -> int:
     # to; the two layers are named so the caller can correct the address.
     action_layer = None
     if args.action in ("bind", "binding"):
-        action_layer = args.kind
+        action_layer = {"goal": "anchor", "team": "teams",
+                        "teams": "teams"}[args.kind]
     elif args.action == "run-checks":
         action_layer = "teams"
+    elif args.action in GOAL_ACTIONS:
+        action_layer = "goals"
     elif write_action:
-        action_layer = "goal"
+        action_layer = "anchor"
     if write_action and action_layer and scope_obj.scope != action_layer:
         _emit({"error": f"cross-layer-write: this write targets the {scope_obj.scope} "
                         f"archive layer but the definition resolves to the {action_layer} "
@@ -2823,7 +4731,19 @@ def main(argv: list[str] | None = None) -> int:
                 _emit(result, args.json)
                 return EXIT_INVALID
         elif args.action == "list":
-            result = {"goals": list_goals(repo_root)}
+            # C-27 — the layer selector decides which store is enumerated: the Anchor
+            # store by default, the Goal store on `--scope goals`. No team-listing
+            # surface exists, so `--scope teams` is refused rather than invented.
+            if scope_obj.scope == "teams":
+                _emit({"error": "scope-not-applicable: list enumerates the anchor or the "
+                                "Goal store; no team-listing surface exists and this "
+                                "feature does not invent one — nothing is written"},
+                      args.json)
+                return EXIT_INPUT_ERROR
+            if scope_obj.scope == "goals":
+                result = {"goals": list_action_goals(repo_root)}
+            else:
+                result = {"goals": list_goals(repo_root)}
         elif args.action == "status":
             path = _resolve(repo_root, args.slug)
             if not path.is_file():
@@ -2859,7 +4779,9 @@ def main(argv: list[str] | None = None) -> int:
         elif args.action == "migrate":
             created, identity = migrate_team(
                 repo_root, args.team_slug, keep_inline=not args.drop_inline)
-            result = {"migrated_team": args.team_slug, "goal_slug": identity,
+            # T019 — the payload names the field of the split: `anchor_slug`, never the
+            # retired `goal_slug` (FR-016).
+            result = {"migrated_team": args.team_slug, "anchor_slug": identity,
                       "created": str(created.relative_to(repo_root)),
                       "inline_kept": not args.drop_inline}
         elif args.action == "bind":
@@ -2945,6 +4867,37 @@ def main(argv: list[str] | None = None) -> int:
             if payload["verdict"] == "input-error":
                 return EXIT_INPUT_ERROR
             return EXIT_BLOCKED if payload["blocked"] else EXIT_OK
+        elif args.action == "goal-create":
+            path = create_action_goal(repo_root, args.slug, args.guidance,
+                                      list(args.done), title=args.title)
+            result = {"created": _relative(repo_root, path), "slug": args.slug,
+                      "status": "active"}
+        elif args.action == "goal-list":
+            result = {"goals": list_action_goals(repo_root)}
+        elif args.action == "goal-view":
+            path = _resolve_action_goal(repo_root, args.slug)
+            data = parse_action_goal(path)
+            data["path"] = _relative(repo_root, path)
+            result = data
+        elif args.action == "goal-modify":
+            path = _resolve_action_goal(repo_root, args.slug)
+            if args.clear_done and args.done:
+                _emit({"error": "--clear-done and --done contradict each other in one "
+                                "call; pass one of them"}, args.json)
+                return EXIT_INPUT_ERROR
+            if args.guidance is None and not args.done and not args.clear_done:
+                _emit({"error": "goal-modify needs at least one of --guidance / --done / "
+                                "--clear-done; an argument-less call would be a write "
+                                "with no instruction"}, args.json)
+                return EXIT_INPUT_ERROR
+            result = modify_action_goal(
+                path, guidance=args.guidance,
+                conditions=list(args.done) if args.done else None,
+                clear=args.clear_done)
+            result["path"] = _relative(repo_root, path)
+        elif args.action == "goal-status":
+            path = _resolve_action_goal(repo_root, args.slug)
+            result = action_goal_status(path, args.target_state)
         else:  # pragma: no cover - argparse guards this
             parser.error(f"unknown action {args.action}")
     except GoalNotFound as exc:
@@ -2976,7 +4929,13 @@ def _emit(payload: dict, as_json: bool) -> None:
         return
     if "goals" in payload:
         if not payload["goals"]:
-            print("(anchoring archive is empty)")
+            print("(no definitions in this archive layer)")
+            return
+        if "done_count" in payload["goals"][0]:
+            for row in payload["goals"]:
+                print(f"{row['slug']:<32} {row['status']:<10} "
+                      f"done={row['done_count']:<3} updated={row['updated']}")
+            return
         for row in payload["goals"]:
             print(f"{row['slug']:<32} {row['status']:<10} "
                   f"criteria={row['criteria_count']:<3} updated={row['updated']}")
@@ -2988,7 +4947,7 @@ def _emit(payload: dict, as_json: bool) -> None:
         return
     if "checks" in payload and "team_slug" in payload:
         res = payload.get("resolution") or {}
-        print(f"team: {payload['team_slug']}   goal: {payload['goal_slug']}   "
+        print(f"team: {payload['team_slug']}   anchor: {payload['anchor_slug']}   "
               f"identity: {payload['identity_kind']}")
         print(f"target: {res.get('effective')}   source: {res.get('source')}   "
               f"declared focus: {res.get('declared_focus')}")
@@ -3009,10 +4968,26 @@ def _emit(payload: dict, as_json: bool) -> None:
         for row in payload["decisions"]:
             print(f"{row['kind']}\t{row['slug']}\t{row['result']}\t"
                   f"{row.get('source_path', '')} -> {row.get('target_path', '')}")
+        for row in payload.get("teams") or []:
+            rename = row.get("rename") or {}
+            tail = (f"\t{rename.get('before', '')} -> {rename.get('after', '')}"
+                    if rename else "")
+            print(f"team\t{row['slug']}\t{row['result']}\t"
+                  f"normalized={row.get('normalized_lines', 0)}{tail}")
+        for row in payload.get("dispositions") or []:
+            print(f"disposition\t{row['team_slug']}\t{row['rule']}\t{row['state']}\t"
+                  f"acted={'; '.join(row.get('acted') or []) or 'none'}")
+        for check in payload.get("self_checks") or []:
+            print(f"self-check\t{check['name']}\t"
+                  f"{'ok' if check['ok'] else 'FAILED'}\t{check['detail']}")
         counts = payload.get("counts") or {}
         if counts:
             print("counts: " + " ".join(f"{name}={value}"
                                         for name, value in counts.items()))
+        team_counts = payload.get("team_counts") or {}
+        if team_counts:
+            print("team counts: " + " ".join(f"{name}={value}"
+                                            for name, value in team_counts.items()))
         return
     if "definitions" in payload:
         for row in payload["definitions"]:

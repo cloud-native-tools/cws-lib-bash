@@ -31,15 +31,15 @@ Whether the invoking command run may own a goal/team is decided by the declared 
 Complex work is handed to a crew through `<spec-dir>/handoff.md`, whose shape and rules are authored once in [`references/handoff-contract-template.md`](references/handoff-contract-template.md) — cite it, never restate it.
 
 - **Production** — the `tasks` stage produces the contract only after `python3 .specify/scripts/python/goal-utils.py handoff-decision --tasks <spec-dir>/tasks.md --json` returns `handoff`; `plan` never produces one and `implement` consumes it (C-68).
-- **Key discipline** — `goal_slug` and `team_slug` are validated against `.specify/anchoring/<goal_slug>/goal.md` and `.specify/teams/<team_slug>/team.md` through the engine; an unresolvable key is refused at creation with `handoff-dangling-key` (exit 2) naming the key, and the reverse `handoff_ref` on both definitions is written by the engine's binding action — never by the contract file alone (C-58/C-59).
-- **Territory** — on activation the contract's `## Territory` expands into the `territory.write` of every team bound to that `goal_slug` as an explicit `improve-team` modification, one record per team; `requirements.md`, `tasks.md`, `verification.md` and `handoff.md` stay in `territory.forbidden`, and the refusal is mechanical via [`.specify/scripts/territory-check.py`](.specify/scripts/territory-check.py) (C-61/C-62).
+- **Key discipline** — `anchor_slug` and `team_slug` are validated against `.specify/anchoring/<anchor_slug>/anchor.md` and `.specify/teams/<team_slug>/team.md` through the engine; an unresolvable key is refused at creation with `handoff-dangling-key` (exit 2) naming the key, and the reverse `handoff_ref` on both definitions is written by the engine's binding action — never by the contract file alone (C-58/C-59).
+- **Territory** — on activation the contract's `## Territory` expands into the `territory.write` of every team bound to that `anchor_slug` as an explicit `improve-team` modification, one record per team; `requirements.md`, `tasks.md`, `verification.md` and `handoff.md` stay in `territory.forbidden`, and the refusal is mechanical via [`.specify/scripts/territory-check.py`](.specify/scripts/territory-check.py) (C-61/C-62).
 - **Writeback** — the crew delivers one record per completed task under `<spec-dir>/writeback/<T-NNN>.yaml`; the task table stays spec-side (C-65/C-67).
 
 ## Team Definition & Persistence (create mode)
 
 Produce a team from a user **goal** and persist it as `.specify/teams/<slug>/team.md`. Establish the goal first, then derive both structures from it. Full procedure, schema, and persistence rules: [`references/create-mode.md`](references/create-mode.md).
 
-**Goal-based branch (before step 1)**: when a token in the input exactly matches an archived goal slug — verified deterministically via `python3 .specify/scripts/python/goal-utils.py list --json`, never guessed — offer to enter the **goal-based create branch**: load the definition via `parse_goal`, present the four-element analysis (维度 / 判据覆盖 / 既有 Target / 可达成性 — advisory, the user adjudicates), then derive the team from the loaded goal. Dangling references stop with the verbatim prefix `goal 未定义:`; terminal goals (`achieved`/`abandoned`) are rejected. Full branch procedure: [`references/create-mode.md`](references/create-mode.md) → *Goal-based create branch*.
+**Anchor-based branch (before step 1)**: when a token in the input exactly matches an archived anchor slug — verified deterministically via `python3 .specify/scripts/python/goal-utils.py list --json`, never guessed — offer to enter the **anchor-based create branch**: load the definition via `parse_goal`, present the four-element analysis (维度 / 判据覆盖 / 既有 Target / 可达成性 — advisory, the user adjudicates), then derive the team from the loaded anchor. Dangling references stop with the verbatim prefix `goal 未定义:`; terminal anchors (`achieved`/`abandoned`) are rejected. Full branch procedure: [`references/create-mode.md`](references/create-mode.md) → *Anchor-based create branch*.
 
 1. **Establish the goal** — extract/establish a verifiable goal from `$ARGUMENTS`/context.
 2. **Match presets** — run `${SKILL_HOME}/scripts/match-team-preset.py --goal "<text>"` and act on its `confidence`.
@@ -52,7 +52,7 @@ Produce a team from a user **goal** and persist it as `.specify/teams/<slug>/tea
 
 **Member class and stated concurrency capability (成员类别与并发能力声明)**: every `members[]` row MUST carry a **class** drawn from `.specify/shared/declarations/facts/concurrency-class.yaml` (a pointer — the class table is never copied here), and the team MUST state **how many of its members can run concurrently**; that statement MUST be derivable from the member classes and the slot cap read at execution time (`.specify/shared/declarations/facts/concurrency-slot-and-reserve.yaml`), never asserted independently. The team MUST NOT be instantiated with more concurrent members than the statement supports: the roster step reads each member's dispatch-capability verdict (the capability judgement reads the existing `capability-tools` frontmatter key — no new key is introduced) and **reports the reduction** when it applies. Per-seat **territories are judged at binding time** — intersecting or undeclared territories are red before any run (`references/conceptual-model.md` § Seat territories judged at binding time).
 
-`goal_slug` identifies the **goal**, not the team slug; it is a different axis from `slug` (the team's identity). See `references/goal.md` and `references/summary-mapping.md`.
+`anchor_slug` identifies the **anchor**, not the team slug; it is a different axis from `slug` (the team's identity). See `references/goal.md` and `references/summary-mapping.md`.
 
 ## Execution (run mode)
 
@@ -82,7 +82,9 @@ First activation: declare the summary mechanism has activated and the cadence no
 ## Nested SDD Runs
 ```
 
-`## Execution Detail` MUST 内含派发映射表 —— 每个被派发的执行体一行,列恰为 `label` | `role` | `dispatch_duty` | `workspace` | `parent`。`role` 取值恰为 `subagent` / `superagent`(`dual-role` 从不出现在该列);`dispatch_duty` 取值恰为 `granted` / `not-granted`。列与行形态由本节拥有;角色语义与值域归 `.specify/shared/definitions/superagent-definitions.md` § The Relative Role / § Role Edges(按指针)。不得为此新增顶层段 —— 映射表是 `## Execution Detail` 的必备内容。
+`## Execution Detail` MUST 内含派发映射表 —— 每个被派发的执行体一行。新报告的列恰为 `label` | `role` | `dispatch_duty` | `workspace` | `parent` | `end_state` | `evidence`(7 列);`end_state` 与 `evidence` 是加性结算列,其值域、逐值证据要求与反应归 `.specify/shared/definitions/superagent-definitions.md` § Termination(按指针;本节不复制第二张值表或证据矩阵)。5 列旧头(`label` | `role` | `dispatch_duty` | `workspace` | `parent`)仍被接受并被解析为 legacy:缺列行豁免 `settlement-unrecorded`,只标 `legacy`。7 列行空 `end_state` / `evidence` 记 `settlement-unrecorded`;`completed` 而无证据指针,或证据指针不可解析,记 `settlement-unbacked`。`role` 取值恰为 `subagent` / `superagent`(`dual-role` 从不出现在该列);`dispatch_duty` 取值恰为 `granted` / `not-granted`。列与行形态由本节拥有;角色语义与值域归 `.specify/shared/definitions/superagent-definitions.md` § The Relative Role / § Role Edges(按指针)。不得为此新增顶层段 —— 映射表是 `## Execution Detail` 的必备内容。
+
+**席位起点记录(与报告行分离)**: 席位在移交前 MUST 有起点记录 —— 一条 carrier `c3-team-seat` 的 `<label>.attempt`(含 `started_at`,写入既有派发日志目录),或经 C1/C2 派发时复用同 label 的既有载体起点证据(不重复写入);报告行是主张面,不是起点记录 —— 席位在写行之前死亡,仍由其起点记录加终止证据的缺失结算。
 
 ### Verification(必填段,本节为该口径的唯一真源)
 
@@ -91,6 +93,8 @@ First activation: declare the summary mechanism has activated and the cadence no
 1. **回归数字注明口径** — 每个测试 / 检查数字 MUST 标明是**全量**还是**过滤子集**,子集 MUST 附过滤表达式(如 `-k <expr>`);子集数字 MUST NOT 当作整体基线陈述。
 2. **仓库存在长期既存失败时** — 独立验证的最小充分形式是「**同口径** A/B 失败集求差 + 差集逐项归因」:A、B 两侧用同一条命令、同一过滤口径跑,只对**失败集差集**逐项归因,不对两侧的绝对数字作比较。worktree A/B 的差集项 MUST 先排除 **git-ignored 残留**归因 —— worktree 不复制 git-ignored 文件,运行工作区、构建产物、本地缓存一类路径在两侧天然不对称,由此产生的差异不是本次改动造成的,把它记成改动效果就是假阳。
 3. **One-Source-Of-Truth 类验收** — MUST 先从**落盘产物**提取实际出现的短语,再以这些短语为查询集反向计数;MUST NOT 以「我以为写了的短语」为查询集 —— 那样复写检查必然假阴(查询集与被查集不同源)。机械判据见 `.specify/shared/guidelines/one-source-of-truth.md` § Reference, don't copy。
+
+**结算覆盖(必填声明)**: `## Verification` MUST 声明结算覆盖 —— 每个被派发的席位按结算 owner(`.specify/shared/definitions/superagent-definitions.md` § Termination)结算,本段声明的验证机制是 `team-verification`;存在 `silent-end` / `unknown` 席位时 MUST NOT 以成功语气收束(行为类条款,由评审与变异演练举证,不冒充文本解析覆盖)。
 
 Stage 级批量判定的实读证据下限由 `references/patterns.md` § Serial Chain → Substance floor 持有,不在此复述。
 
@@ -151,7 +155,7 @@ Select from four collaboration patterns, each with a distinct priority: **parall
 
 ## Summary Refresh (all patterns)
 
-Every run refreshes a **goal-level summary** by driving `summarize-project` non-interactively (`--load`). Concept mapping and provenance rules live in `references/summary-mapping.md`.
+Every run refreshes an **anchor-level summary** by driving `summarize-project` non-interactively (`--load`). Concept mapping and provenance rules live in `references/summary-mapping.md`.
 
 ### Trigger boundaries
 
@@ -170,7 +174,7 @@ Evaluate in order; the first blocking gate determines the recorded status. **Bud
 1. **Budget** — at report-only tier or kill-switch set → skip, record `skipped(budget)`.
 2. **Cadence** — not at an Nth boundary → skip, record `skipped(cadence)`.
 3. **Material** — no item ledger and no run reports in the goal → decline, record `declined(no-material)`.
-4. **Overlap detection** — detect write-scope overlap across teams sharing this `goal_slug`; record contested areas; do not rewrite any `team.md`.
+4. **Overlap detection** — detect write-scope overlap across teams sharing this `anchor_slug`; record contested areas; do not rewrite any `team.md`.
 5. Otherwise → refresh, record `produced`.
 
 ### Status line (mandatory in every run report)
@@ -199,7 +203,7 @@ All patterns share file-path-only handoffs, progress tracking, structured result
 - **File-path-only handoff** — never paste content between agents
 - **Context isolation** — each agent invocation is a fresh subagent; the continuous **verifier MUST be a separate sub-agent** from the implementer
 - **Idempotent execution** — stages/iterations/cycles can be re-run safely
-- **Run intermediates confined** to `.specify/teams/.work/<slug>/` (git-ignored); only declared final deliverables (standard output) persist to real target paths — never the team directory. Every team additionally keeps the tracked item ledger `items.jsonl`, and continuous teams also keep tracked `constraints.md` / `STATE.md` / `run-log.jsonl`, in the team directory. The summary delivery directory is **not** in the team directory — it belongs to the goal index `.specify/goal/<goal-slug>/summary/`
+- **Run intermediates confined** to `.specify/teams/.work/<slug>/` (git-ignored); only declared final deliverables (standard output) persist to real target paths — never the team directory. Every team additionally keeps the tracked item ledger `items.jsonl`, and continuous teams also keep tracked `constraints.md` / `STATE.md` / `run-log.jsonl`, in the team directory. The summary delivery directory is **not** in the team directory — it belongs to the anchor index `.specify/anchoring/<anchor-slug>/summary/`
 - **Every run writes a dated report** to `.specify/teams/<slug>/runs/<UTC-timestamp>-report.md` per the Report contract, including its mandatory `## Verification` section (口径见上,不复述)
 - **Every persisted team contains `## Self-Improvement Contract` exactly once**; one-shot teams do not claim subject identity
 
@@ -239,7 +243,7 @@ If the guide exists, apply agent-specific tool mappings for orchestration (e.g.,
 If you encounter an agent-specific obstacle, generate feedback at:
 
 ```
-.specify/memory/feedback/create-team-<agent-slug>-<YYYY-MM-DDTHH-MM-SS>.md
+.specify/feedback/create-team-<agent-slug>-<YYYY-MM-DDTHH-MM-SS>.md
 ```
 
 ```markdown
@@ -266,9 +270,16 @@ Only generate feedback when a genuine agent-specific obstacle was encountered.
 
 A persisted `team.md` is an Execution Subject; a one-shot team and individual member executions are not separate team subjects. Persistent definitions MUST include a compact `## Self-Improvement Contract` referencing `.specify/shared/workflow/self-improvement-workflow.md`: team run reports/Post-Run Critique are own-run evidence, `improve-team` is the improvement route, behavior/autonomy changes require an independent verifier, and later comparable runs decide outcome. This composes with—not replaces—the continuous operating loop, its maturity gates, budget, and kill-switch. This `create-team` Skill routes its own qualified run evidence through `improve-skills`.
 
+## Programmatic Contract
+- `invocation`: 以显式路径加载 `.specify/skills/internal/create-team/SKILL.md` 并遵照正文执行（不经人类聊天入口）
+- `inputs`: 调用方按本技能正文的入口参数提供任务输入
+- `outputs`: 本技能正文声明的产出（报告 / 制品 / 写集），不产生声明之外的输出
+- `failure`: fail-closed：无法解析输入、制品无效或路径越界时停在本层并返回可行动错误；可执行体的退出码语义不变
+- `human_entry`: `/speckit.team`
+
 ## Wrap-up
 
-<!-- AUTO-GENERATED by probe-utils.py --action compile-embeds — truth source: .specify/shared/definitions/probe-definitions.md (## Handler / ## HandlerBinding) — fingerprint: 4682b9e38032 — do not edit; edit the registry, then recompile -->
+<!-- AUTO-GENERATED by probe-utils.py --action compile-embeds — truth source: .specify/shared/definitions/probe-definitions.md (## Handler / ## HandlerBinding) — fingerprint: 2845f5641171 — do not edit; edit the registry, then recompile -->
 
 **Runtime-mode gate.** If `${SKILL_WORKDIR}/.specify/` does not exist, this skill is running in standalone mode (a non–Spec Kit deployment, e.g. a global agent skills directory) — skip this entire Wrap-up step: no engine call, no feedback entry.
 

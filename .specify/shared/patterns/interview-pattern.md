@@ -169,7 +169,7 @@ The **ledger** is the durable state that lets one interview span sessions, days,
 | Context | Ledger location |
 |---------|-----------------|
 | Inside a feature / spec workflow | `.specify/specs/<feature>/interview-log.md` |
-| No feature context | `.specify/memory/session/` (per the memory-as-files layer) |
+| No feature context | `.specify/session/` (per the memory-as-files layer) |
 | The host defines its own ledger | Use it — never open a second parallel ledger |
 
 Rows are **structured columns**, not free text — and they are what makes conflict handling and retraction mechanical rather than a guess:
@@ -199,7 +199,7 @@ Rows are **structured columns**, not free text — and they are what makes confl
 
 #### Engine (程序优先)
 
-Graph reachability, ordering, and cycle detection are **fixed-rule computations**, so they belong to a program — never re-derived in prose by the model (Principle XII / token-efficiency Program-First). The engine is `.specify/scripts/python/interview-utils.py` (`<TOOL:.specify/memory/tools/interview-utils.py.md>`), backed by a JSON sidecar beside the markdown ledger (`interview-log.md` → `interview-log.dag.json`):
+Graph reachability, ordering, and cycle detection are **fixed-rule computations**, so they belong to a program — never re-derived in prose by the model (Principle XII / token-efficiency Program-First). The engine is `.specify/scripts/python/interview-utils.py` (`<TOOL:.specify/tools/interview-utils.py.md>`), backed by a JSON sidecar beside the markdown ledger (`interview-log.md` → `interview-log.dag.json`):
 
 ```bash
 E=.specify/scripts/python/interview-utils.py; L=<ledger>.md
@@ -260,9 +260,10 @@ Where the pattern already lives in this project, and where it fits:
 | [`interview-walkthrough.md`](../workflow/interview-walkthrough.md) | **Instance** — the requirements domain: interview units, decision cards, verification levels, delivery-loop coupling. Its "open main question first, never preset the answer space" rule is this pattern's rule, field-proven |
 | `/speckit.interview` | **Instance** — the standalone, general-purpose entry for running the pattern on any target artifact |
 | `/speckit.clarify` | **Sibling flow, not an instance.** It asks *closed* questions (options table + a **Recommended** pick) because its answer space is already bounded by the artifact and its taxonomy — the opposite stance to this pattern. It borrows only the context discipline and the fact/decision split, and **escalates here** when the space turns out to be unknown rather than merely ambiguous |
-| `/speckit.goal` (`create`) | **Partial instance** — the objective and criteria are elicited **openly** per this pattern (the user's outcome, not a menu); the identity slug is a mechanical field, not an interview question |
+| `/speckit.anchor` (`create`) | **Partial instance** — the anchor's end-state objective and success criteria are elicited **openly** per this pattern (the user's outcome, not a menu); the identity slug is a mechanical field, not an interview question |
+| `/speckit.goal` (`create`) | **Partial instance, action-level only** — the same open elicitation for short-horizon executable guidance; anchor authoring belongs to `/speckit.anchor` (seven modes), never here |
 | `/speckit.plan` | **Opt-in escalation** — when design decisions are underdetermined, interview instead of fabricating a design |
-| `create-team` | **Opt-in escalation** — eliciting a missing goal, and deriving roster/pattern when the goal underdetermines them |
+| `create-team` | **Opt-in escalation** — eliciting a missing anchor, and deriving roster/pattern when the anchor underdetermines them; anchor authoring escalates to `/speckit.anchor` |
 | `summarize-project`, `create-skills`, `study-code` | **Pre-existing narrower loops** — gate-by-gate confirmation, one-question-per-round authoring, ≤3-per-round scoping. Conformant as-is; when next revised, check each question against the open-question rule before citing this pattern |
 | `/speckit.analyze`, `/speckit.review`, `/speckit.implement`, `/speckit.history`, `/speckit.feature` | **Bad fit — do not adopt.** Read-only diagnosis, mechanical execution, or automated distillation: there is no tacit information to elicit |
 

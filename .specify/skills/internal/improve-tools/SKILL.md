@@ -12,7 +12,7 @@ classification: internal
 
 ## Goal
 
-Improve **one existing tool definition record** under `.specify/memory/tools/` so the next invocation is more correct and safer: fix a wrong source identifier or parameter contract, add or sharpen behavioral rules, add aliases, rename the record, or promote it from `Draft` to `Verified`. This skill is the refinement engine invoked by `/speckit.tools` for **modify** intent. Creating a record that does not exist yet is out of scope — see `create-tools`.
+Improve **one existing tool definition record** under `.specify/tools/` so the next invocation is more correct and safer: fix a wrong source identifier or parameter contract, add or sharpen behavioral rules, add aliases, rename the record, or promote it from `Draft` to `Verified`. This skill is the refinement engine invoked by `/speckit.tools` for **modify** intent. Creating a record that does not exist yet is out of scope — see `create-tools`.
 
 Edits are **field-level**: load the record, change only what the evidence justifies, re-validate, re-persist. Never regenerate a record from a template — that discards the user's accumulated authoritative knowledge.
 
@@ -22,13 +22,13 @@ Goal anchor (Constitution Principle XIII): this skill is a Better-Harness instru
 
 The input is a description of the tool to improve. Interpret it as follows:
 
-- **Target identifier**: resolve exactly one record by tool name, alias, or `tool_id` (`<TOOL:.specify/memory/tools/<name>.md>`). If several records match (same name under different types), present all and ask which one. If none match, report "no definition found" and offer to define it via `create-tools` — do NOT create one implicitly.
+- **Target identifier**: resolve exactly one record by tool name, alias, or `tool_id` (`<TOOL:.specify/tools/<name>.md>`). If several records match (same name under different types), present all and ask which one. If none match, report "no definition found" and offer to define it via `create-tools` — do NOT create one implicitly.
 - **Improvement direction**: extract the requested change — wrong source, missing/incorrect parameters, missing behavioral rules, unsafe invocation, alias needed, rename, status promotion. If absent, infer it only from concrete evidence (a failed invocation, a user correction, a changed source).
 - **User emphasis**: treat details the user states as high-priority evidence, even when other fields also look improvable.
 
 ## Workflow
 
-1. **Load the record and identify the direction.** Read `.specify/memory/tools/<name>.md` in full before editing. Restate which single record you resolved and what will change, so a mis-resolution surfaces before any write.
+1. **Load the record and identify the direction.** Read `.specify/tools/<name>.md` in full before editing. Restate which single record you resolved and what will change, so a mis-resolution surfaces before any write.
 2. **Gather evidence.** Prefer concrete signals over impressions: a failed or wrong invocation (the command run and its actual output), a user correction, a source that moved or no longer exists, a rule that was violated because it was absent or vague, or a `Draft` record blocking invocation. Verify the current `source_identifier` still resolves (path exists / binary on `PATH` / function defined / endpoint reachable) and report the result.
 3. **Classify the improvement.** Map the change to one of these, since each has a different validation consequence:
 
@@ -43,7 +43,7 @@ The input is a description of the tool to improve. Interpret it as follows:
 
 4. **Apply the minimal field-level edit.** Change only the fields the evidence supports. Preserve every unmodified field verbatim — including `behavioral_rules`, `aliases`, `discovery_origin`, and the record's section order. Do not reorder or drop sections, and do not clear a mandatory field (`name` / `tool_type` / `source_identifier` / `description`): clearing one is an error, not an edit.
 5. **Re-validate and re-persist.** Run the same validation `create-tools` applies: canonical `tool_type`, non-empty mandatory fields, valid rule keywords, and the `Verified` ⇒ `arguments or returns` invariant. Refresh `last_updated`. If the edit invalidates the contract, demote to `Draft` and say so explicitly rather than persisting an inconsistent `Verified` record.
-6. **No registry to sync.** No registration table exists — the record file `.specify/memory/tools/<name>.md` is the single source of truth (see `.specify/tools.md`). On rename, the old record directory MUST be removed so directory discovery cannot surface two records for one tool.
+6. **No registry to sync.** No registration table exists — the record file `.specify/tools/<name>.md` is the single source of truth (see `.specify/tools.md`). On rename, the old record directory MUST be removed so directory discovery cannot surface two records for one tool.
 7. **Report.** State which record changed, the fields before → after, the resulting `status`, and any follow-up the user must do (e.g. fields still missing for `Verified`, or a stale reference to an old name).
 
 ## Constraints
@@ -103,7 +103,7 @@ If the guide exists, read it and apply the agent-specific tool mappings, best pr
 If you encounter an agent-specific obstacle during execution (e.g., a tool call is unavailable, output format doesn't match expectations, a workaround was needed), generate a feedback document at:
 
 ```
-.specify/memory/feedback/improve-tools-<agent-slug>-<YYYY-MM-DDTHH-MM-SS>.md
+.specify/feedback/improve-tools-<agent-slug>-<YYYY-MM-DDTHH-MM-SS>.md
 ```
 
 The feedback document MUST contain:
@@ -132,9 +132,16 @@ Only generate feedback when a genuine agent-specific obstacle was encountered.
 
 Start every run with SI-0 from `.specify/shared/workflow/self-improvement-workflow.md`. This skill is Assisted Improvement by default; an own-invocation signal from the same Tool record preserves origin=`self` while `improve-tools` performs the edit. Execute `.specify/shared/workflow/evidence-step.md` Step A/B before classification, freeze candidates, and write the Step-E intervention ledger after validation. The external executable is evidence/source, never the self-modified subject. Actual invocation remains behind the Tool preview gate, and outcome remains pending until a later comparable invocation.
 
+## Programmatic Contract
+- `invocation`: 以显式路径加载 `.specify/skills/internal/improve-tools/SKILL.md` 并遵照正文执行（不经人类聊天入口）
+- `inputs`: 见本技能 `## Input Contract`
+- `outputs`: 本技能正文声明的产出（报告 / 制品 / 写集），不产生声明之外的输出
+- `failure`: fail-closed：无法解析输入、制品无效或路径越界时停在本层并返回可行动错误；可执行体的退出码语义不变
+- `human_entry`: `/speckit.improve`
+
 ## Wrap-up
 
-<!-- AUTO-GENERATED by probe-utils.py --action compile-embeds — truth source: .specify/shared/definitions/probe-definitions.md (## Handler / ## HandlerBinding) — fingerprint: 4682b9e38032 — do not edit; edit the registry, then recompile -->
+<!-- AUTO-GENERATED by probe-utils.py --action compile-embeds — truth source: .specify/shared/definitions/probe-definitions.md (## Handler / ## HandlerBinding) — fingerprint: 2845f5641171 — do not edit; edit the registry, then recompile -->
 
 **Runtime-mode gate.** If `${SKILL_WORKDIR}/.specify/` does not exist, this skill is running in standalone mode (a non–Spec Kit deployment, e.g. a global agent skills directory) — skip this entire Wrap-up step: no engine call, no feedback entry.
 

@@ -2147,7 +2147,7 @@ def classification_rule() -> dict:
         # The structural findings `build_report` / `check_projection` can raise (C-13/C-17).
         "findings": list(FINDINGS),
         "exceptions": list(EXCEPTION_COLUMNS),
-        # C-30's four recomputation limbs, in the order the report names them; read back out
+        # C-30's three recomputation limbs, in the order the report names them; read back out
         # of the owner page by its own guard (V-14: the page declares, the engine executes).
         "exception_limbs": list(EXCEPTION_LIMBS),
         # C-3: the three criteria the clause forbids, each with the reason the run-based
@@ -2433,18 +2433,14 @@ def build_report(root: Path, screen_result: dict, sandbox: Optional[Path],
 
 
 #: The directory a third-party script must live under for an exception row to recompute
-#: (C-30's second limb), and the machine mark its skill must carry (the third limb).
+#: (C-30's second limb). The distribution-layer path is the only provenance signal; the
+#: former `classification` marker limb is retired (Feature 113 substitution).
 EXTERNAL_SKILL_ROOT = "skills/external"
-SKILL_CLASSIFICATION_FILE = "SKILL.md"
-SKILL_CLASSIFICATION_LINE = re.compile(
-    r"^\s{0,3}classification\s*:\s*([A-Za-z_-]+)\s*$", re.M)
-EXTERNAL_CLASSIFICATION = "external"
 
-#: The four recomputation limbs of one `## Declared Exceptions` row (C-30). The owner page's
-#: `## Declared Exceptions` section declares these limbs; the engine executes them, and
-#: `--emit-rule` publishes the same tuple, so the page and the run cannot drift apart.
-EXCEPTION_LIMBS = ("path-exists", "under-external-skill", "skill-declares-external",
-                   "four-columns-present")
+#: The three recomputation limbs of one `## Declared Exceptions` row (C-30). The owner
+#: page's `## Declared Exceptions` section declares these limbs; the engine executes them,
+#: and `--emit-rule` publishes the same tuple, so the page and the run cannot drift apart.
+EXCEPTION_LIMBS = ("path-exists", "under-external-skill", "four-columns-present")
 
 
 def _exception_register(root: Path) -> Optional[Tuple[str, str]]:
@@ -2491,24 +2487,8 @@ def _empty_register(cells: Sequence[Sequence[str]]) -> bool:
     return bool(cells) and bool(cells[0]) and cells[0][0] == _CLI.EXCEPTION_EMPTY_LITERAL
 
 
-def _skill_declares_external(root: Path, skill: str) -> bool:
-    """C-30's third limb: the skill's own `SKILL.md` carries `classification: external`.
-
-    The machine mark is the ONLY one — the owner page forbids inventing a second branch such
-    as "there is an upstream licence file in the directory". The front matter is read as a
-    line of its own, so prose mentioning the phrase (`- Governance: this skill stays
-    `classification: external``) never counts as the declaration.
-    """
-    page = root / EXTERNAL_SKILL_ROOT / skill / SKILL_CLASSIFICATION_FILE
-    text = _read_text(page)
-    if text is None:
-        return False
-    return any(value == EXTERNAL_CLASSIFICATION
-               for value in SKILL_CLASSIFICATION_LINE.findall(text))
-
-
 def _recompute_exception(root: Path, cells: Sequence[str]) -> dict:
-    """One register row, recomputed against C-30's four limbs.
+    """One register row, recomputed against C-30's three limbs.
 
     The result is E-5's row: the four declared columns, `recomputed` (all limbs hold) and
     `failed_limbs` (which of them did not, in `EXCEPTION_LIMBS`' vocabulary). A row that
@@ -2525,8 +2505,6 @@ def _recompute_exception(root: Path, cells: Sequence[str]) -> dict:
     if not (path and posixpath.normpath(path).startswith(prefix)
             and posixpath.normpath(path) != EXTERNAL_SKILL_ROOT):
         failed.append("under-external-skill")
-    if not (skill and _skill_declares_external(root, skill)):
-        failed.append("skill-declares-external")
     if any(not cell for cell in declared[:len(EXCEPTION_COLUMNS)]):
         failed.append("four-columns-present")
     return {

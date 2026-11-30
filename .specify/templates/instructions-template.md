@@ -105,6 +105,10 @@ Agent-created scratch MUST use a sanctioned temp root already matched by `.gitig
 
 Every functional, non-read-only script answers `-h` / `--help` and `--version` without acting and rejects an undeclared option; pytest modules, pure libraries and read-only scripts are outside the required set (read-only: recommended, optional). The rule binds framework, downstream and third-party functional scripts alike; its full definition is owned by `.specify/shared/definitions/script-interface-definitions.md` and MUST be referenced, not restated.
 
+## Surface Interface Classification (表面接口分类)
+
+Every command and every skill declares exactly one facing — `external` (human-facing) or `internal` (machine-facing). A human-facing surface answers a bare or unclear natural-language invocation with a human-readable response (a grounded summary, a status, or one concrete clarifying question), never a usage/flag matrix as its default; a machine-facing surface exposes a programmatic contract and is never registered as a human entry. The principle, the closed vocabulary, the human response contract and the programmatic contract are owned by `.specify/shared/definitions/surface-interface-definitions.md` and MUST be referenced, not restated; the read-only checker is `.specify/scripts/python/surface-interface-check.py`.
+
 ## Re-Anchoring (不忘初心 · 温故而知新)
 
 Every agent keeps its entry anchor — the task ANCHOR and the RULES in force (unattended / no approval request / U4 -> next / spine before action / workspace guard / fast-fail / gates / budget and report discipline) — across compactions, and after every core step re-reads the RULES first, recording `on-track` / `correction-applied` / `decision-needed`; the loop is compact -> reload -> evaluate at T0/T1/T2 tiers. The rule's full definition is owned by `.specify/shared/definitions/re-anchoring-definitions.md` and MUST be referenced, not restated; it adds a reviewing habit, not machinery.
@@ -149,6 +153,7 @@ A long-running task owes the user a periodic sign of life: minutes of silence ar
 - **Measured, not invented (数字须可溯源)**: take figures from an artifact this run actually produced; if no such sensor exists, say the progress cannot be quantified and label any estimate as one.
 - **Boundary-respecting (不打断原子步骤、不当确认门)**: land reports at step boundaries, never split an indivisible step; a report is a statement, not an approval request, and approving a destructive action keeps its own front-loaded criterion.
 - **Exemptions and precedence (短任务豁免、异常优先)**: a task ending before the first interval produces no periodic report; surface anomalies immediately per the Fast Fail Discipline; an orchestrator carries the reporting duty into every long-running subagent dispatch.
+- **Long tasks must register a line (长任务须登记)**: a long-running task that registers no line is invisible to `/speckit.status`, so wrap it with `scripts/bash/line-run.sh`; the criterion and its bounds are owned by `shared/guidelines/reporting-obligations.md` § 九.
 
 ## Run Determination
 
@@ -171,6 +176,10 @@ Every user-facing output must be readable by someone who did not take part in th
 - **Governed surfaces are a closed set (受约束的界面类为封闭集)**: the owner enumerates which outputs are governed; that list grows only by revising the owner.
 
 If the owner is missing, it ships with the framework: re-run the CLI's project initialization to restore `.specify/shared/guidelines/`. Do not reconstruct its rules from memory or act on a summary of them.
+
+## User-Facing Output
+
+User-facing output belongs to the session holding the user; subagent activity is not user-facing. Echo commands render at a boundary in one stable envelope. Full discipline: `.specify/shared/guidelines/user-facing-output.md` (do NOT copy its rules; reference the file).
 
 ## Root-Cause Problem Solving
 
@@ -236,6 +245,16 @@ Every durable identifier — decision (D-…), open item (OI-…), stage (S…),
 - **Durable test**: anything cited by a tracked artifact or still pending registers; a throwaway enumeration inside one reply does not.
 - **Sole sanctioned writer**: hand-maintained; the one exception is duplicate-ID collision repair by `/speckit.sanitize --lane renumber`.
 
+## Decision Items（决策项）
+
+Every decision item follows its single owner page — classes, presentation templates, option sets, record grammar and field ownership live only in `.specify/shared/definitions/decision-definitions.md`; this section is a pointer plus the minimum bar.
+
+- **Minimum bar (two production rules)**: (1) the decision subject and every option label MUST use the full name of the object, never an abbreviation alone; (2) when a same-name conflict is possible, declare `same_name_conflict: true` with a machine-parseable `resource_locator` carrying at least the business resource group + region id pair — never present a same-name object without one.
+- **`human-interactive`** (held by a person): readability first — plain language, context, per-option consequences and reversibility, the default option, full names and locator; wording per `.specify/shared/guidelines/user-facing-comprehension.md`.
+- **`ai-autonomous`** (held by an agent with no user present): rigor first — closed option set, explicit decision predicate/rule, explicit assumptions, machine-checkable evidence pointers, deterministic conclusion and reopening condition.
+
+**本节字节上限：1,500 B** —— 判据是这里声明的上限加上生成后的实测增量。
+
 ## Tech Stack & Resources
 - **Project Name**: {{PROJECT_NAME}}
 - **Root Path**: {{PROJECT_ROOT}}
@@ -257,9 +276,9 @@ Every durable identifier — decision (D-…), open item (OI-…), stage (S…),
 - Prefer scripts under `.specify/scripts/` and `scripts/` for repeatable operations.
 - `/speckit.*` commands are chat instructions, not terminal commands.
 - Treat Constitution as the authority for architecture and workflow constraints.
-- **Reuse a Tool before generating a script**: look for an existing **Tool** under `.specify/memory/tools/` and reuse it — its behavioral rules and environment applicability outrank your training knowledge. No Tool for the capability? Writing the code is the expected outcome. See `.specify/shared/workflow/tool-reuse-gate.md` (Constitution Principle XII).
+- **Reuse a Tool before generating a script**: look for an existing **Tool** under `.specify/tools/` and reuse it — its behavioral rules and environment applicability outrank your training knowledge. No Tool for the capability? Writing the code is the expected outcome. See `.specify/shared/workflow/tool-reuse-gate.md` (Constitution Principle XII).
 
-> **Terminology**: "tools" means three different things — the **Tool record** (`.specify/memory/tools/<name>.md`, owned by `/speckit.tools`), the **AI agent CLI**, and the **tool-call list** (`tools:` frontmatter key). Disambiguation and the `.specify/tools.md`-singular vs `tools/`-directory trap: `shared/definitions/tool-definitions.md` § Terminology.
+> **Terminology**: "tools" means three different things — the **Tool record** (`.specify/tools/<name>.md`, owned by `/speckit.tools`), the **AI agent CLI**, and the **tool-call list** (`tools:` frontmatter key). Disambiguation and the `.specify/tools.md`-singular vs `tools/`-directory trap: `shared/definitions/tool-definitions.md` § Terminology.
 
 ## AI Tool Compatibility
 - **Supported Agents**: Claude Code, opencode, Qoder, Codex CLI, Hermes Agent, GitHub Copilot
@@ -267,9 +286,13 @@ Every durable identifier — decision (D-…), open item (OI-…), stage (S…),
 
 ## Spec Kit Framework Map
 
-The `.specify/` layout is a **map, not a manual** — *what* exists and *where* it lives; the *how* belongs to the documents each row points to. Highlights: `.specify/memory/`, `.specify/templates/`, `.specify/scripts/`, `.specify/skills/`, `.specify/agents/`, `.specify/teams/`, `.specify/shared/`, `.specify/specs/<ID>-<slug>/`.
+The `.specify/` layout is a **map, not a manual** — *what* exists and *where* it lives; the *how* belongs to the documents each row points to. Highlights: `.specify/session/`, `.specify/knowledge/`, `.specify/templates/`, `.specify/scripts/`, `.specify/skills/`, `.specify/agents/`, `.specify/teams/`, `.specify/shared/`, `.specify/specs/<ID>-<slug>/`.
 
 Full table with per-row notes: `.specify/shared/definitions/framework-map.md`. Agent layer taxonomy (Template → Instance → Execution): `.specify/shared/definitions/agent-definitions.md`.
+
+## Context Management(上下文管理)
+
+Compose the invariant baseline once per session or line; select the task layer per task; cite sources by pointer instead of copying their content; name every absence with its reason. Owner: `.specify/shared/definitions/context-management-definitions.md`; read-only audit entry: `.specify/scripts/python/context-audit.py`.
 
 ## Super Agent (相对逻辑角色)
 
@@ -288,7 +311,7 @@ Under the **Spec Kit framework**, the git workflow is a **framework-level declar
 No registration tables — agents discover resources from the filesystem:
 
 - **Skills**: `.specify/skills/`, one directory per skill; guide: `.specify/skills.md`. Create/improve via the `create-skills` / `improve-skills` skills.
-- **Tools**: `.specify/memory/tools/<name>.md` records; guide: `.specify/tools.md`. Reuse before scripting (`.specify/shared/workflow/tool-reuse-gate.md`); create/improve via the `create-tools` / `improve-tools` skills.
+- **Tools**: `.specify/tools/<name>.md` records; guide: `.specify/tools.md`. Reuse before scripting (`.specify/shared/workflow/tool-reuse-gate.md`); create/improve via the `create-tools` / `improve-tools` skills.
 
 
 ## Agent Anti-Patterns (agent 反模式)

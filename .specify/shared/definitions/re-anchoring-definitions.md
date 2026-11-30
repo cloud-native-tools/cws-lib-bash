@@ -76,23 +76,22 @@ MUST NOT 在每个工具调用后重载整本手册：那是仪式，会把锚�
 - **Fast Fail**：本纪律负责「发现漂移」，fast-fail 负责「漂移的纠正/裁定二分」。
 - **One Source of Truth**：本文件拥有概念与重载分层；检查点的执行步骤归 checkpoint 协议；两者以路径互相引用。
 - **Token Efficiency**：T0/T1/T2 是为避免「每次全量重载」而设的分层；选择哪一层由核心步骤的位置决定。
-- **Anchoring archive**：归档的实体定义归 `.specify/shared/definitions/goal-definitions.md`（其自身改名的落地在 090→W1）；
-  本节只拥有「anchoring 与本纪律的三条边」。
+- **Anchoring archive**：归档的实体定义归 `.specify/shared/definitions/anchor-definitions.md`；本节只拥有「anchoring 与本纪律的三条边」，不重定义实体。
 
 ## 5. Anchoring archive
 
 **anchoring（锚点）是项目级、跨运行留存的方向锚归档实体**，落在 `.specify/anchoring/<slug>/`。它是 §1.1 方向锚
 在**运行之间**的持久形态，不是第二种锚。实体本身（构成、身份、生命周期、`active` / `achieved` / `abandoned`
-取值、Targets、存储树）由 `.specify/shared/definitions/goal-definitions.md` 拥有，本节 MUST NOT 复述；标识符、文件名与
-旧拼写的完整改名表同样由该页的改名裁定记录拥有，本节不列第二个副本。
+取值、Targets、存储树）由 `.specify/shared/definitions/anchor-definitions.md` 按路径拥有，本节 MUST NOT 重定义；标识符、文件名与
+旧拼写的完整改名表同样由该页拥有，本节不列第二个副本。
 
 **它与本纪律只有三条边，本节独自拥有这三条**：
 
 | 边 | 内容 |
 |---|---|
 | 写入时机 | 一个锚点在与某次派发绑定**之前**就已存在；派发简报中的方向锚是**从 anchoring 投影出的摘要**，不是现场发明的。没有对应 anchoring 的派发，其锚来源 MUST 被点名 |
-| 生命周期判据 | 方向锚的 `on-track` / `correction-applied` 是**本轮内**判定，不写回 anchoring；`achieved` / `abandoned` 是**运行之间**的归档状态，只经 `/speckit.goal` 一类的显式动作改变。MUST NOT 从一次 `on-track` 推定锚点已达成 |
-| 读取面 | T2 层重载时 MAY 打开完整 anchoring；T0/T1 层 MUST NOT（§2 的分层成本对归档同样成立）。回顾面（`.specify/` 十个历史根）是否包含该树由 `.specify/shared/definitions/non-disposable-definitions.md` § Review Surface 拥有，本节不作断言 |
+| 生命周期判据 | 方向锚的 `on-track` / `correction-applied` 是**本轮内**判定，不写回 anchoring；`achieved` / `abandoned` 是**运行之间**的归档状态，只经 `/speckit.anchor` 一类的显式动作改变。MUST NOT 从一次 `on-track` 推定锚点已达成 |
+| 读取面 | T2 层重载时 MAY 打开完整 anchoring；T0/T1 层 MUST NOT（§2 的分层成本对归档同样成立）。回顾面（成员与次序由 `.specify/shared/declarations/facts/non-disposable-review-surface.yaml#/statement` 声明）是否包含该树由 `.specify/shared/definitions/non-disposable-definitions.md` § Review Surface 拥有，本节不作断言 |
 
-**不新增机器**：anchoring 复用既有的 goal 引擎与既有历史根，不引入第二套归档目录、第二份锚点注册表或第二个
-`/speckit.goal` 入口。
+**不新增机器**：anchoring 复用既有的定义引擎与既有历史根，不引入第二套归档目录、第二份锚点注册表或第二个
+`/speckit.anchor` 入口。

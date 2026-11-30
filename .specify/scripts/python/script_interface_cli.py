@@ -132,12 +132,14 @@ EXCEPTION_COLUMNS = ("path", "skill", "unsatisfied clause", "handling")
 #: The literal an empty exception register carries (C-30).
 EXCEPTION_EMPTY_LITERAL = "none"
 
-#: C-30's four recomputation limbs, in the order the report names them. The owner page's
+#: C-30's three recomputation limbs, in the order the report names them. The owner page's
 #: `## Declared Exceptions` section DECLARES them; this tuple is the engine's executing
-#: spelling of the same four, and `--emit-rule` publishes it so the page's own guard can
-#: compare the two directions instead of trusting either.
-EXCEPTION_LIMBS = ("path-exists", "under-external-skill", "skill-declares-external",
-                   "four-columns-present")
+#: spelling of the same three, and `--emit-rule` publishes it so the page's own guard can
+#: compare the two directions instead of trusting either. The former
+#: `skill-declares-external` limb is retired: the `classification` marker carries only the
+#: surface's facing (owner: `.specify/shared/definitions/surface-interface-definitions.md`) and MUST
+#: NOT be read as a provenance signal.
+EXCEPTION_LIMBS = ("path-exists", "under-external-skill", "four-columns-present")
 
 #: C-3's three forbidden criteria, as the report's closed vocabulary for naming them. Naming
 #: a criterion is a REFUSAL: the classifier consults none of the three, and the emitted reason

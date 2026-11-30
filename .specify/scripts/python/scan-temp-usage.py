@@ -45,8 +45,6 @@ SELF_REL = Path(".specify/shared/guidelines/temp-directory-discipline.md")
 ALLOWLIST = {
     ".specify/shared/guidelines/temp-directory-discipline.md":
         "owner document quotes forbidden forms",
-    ".specify/skills/document-utils/*":
-        "third-party Office tooling manages its own OS temp",
     ".specify/skills/draw-diagram/references/types/plantuml/*":
         "jar discovery path, not agent-created scratch",
 }

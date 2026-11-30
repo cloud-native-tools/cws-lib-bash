@@ -862,7 +862,7 @@ def class_orphan_path(root: Path, candidates):
 FEATURE_REF_ID_RE = re.compile(r"^\|\s*Feature ID\s*\|\s*(\d{3})\s*\|", re.MULTILINE)
 TEAM_NAME_RE = re.compile(r"^(?:name|slug|team_name)\s*:\s*(.+)$", re.MULTILINE)
 TEAM_ID_RE = re.compile(r"\b(\d{3})\b")
-FEATURE_REF_PATH_RE = re.compile(r"\.specify/(?:.specify/memory/)?features/(\d{3})(?:-[a-z0-9-]+)?\.md")
+FEATURE_REF_PATH_RE = re.compile(r"\.specify/(?:memory/)?features/(\d{3})(?:-[a-z0-9-]+)?\.md")
 
 
 def class_renumber_live_binding(root: Path, candidates):

@@ -2,7 +2,7 @@
 
 **归属**: 本文件是运行模式报告面的行为细则所有者：元数据块、五个固定小节、逐节义务、语言与保真。入口解析、模式路由、派发、载荷与信封归 `references/run-mode.md`；`SKILL.md` 正文只声明分支边界，不复述这里的形态、字面量或义务。
 
-**外部所有者**: 五个小节标题与契约面固定 literal（载体标记、`verdict` 行、派发记录键名、迁移提示整句）的 owner 是 requirements § Shared Strings；verdict 集合与 `status → verdict` 映射的 owner 是 requirements FR-019；来源三态（`read` / `not-read` / `unavailable`）的语义与判定 owner 是 FR-014；受保护集合的枚举 owner 是 FR-017（承 062 FR-007）；失败措辞的封闭词表 owner 是 requirements § Failure Wording — Closed Banned Vocabulary。本文件只固定形态与义务，不复制这些表。
+**外部所有者**: 五个小节标题与契约面固定 literal（载体标记、`verdict` 行、派发记录键名、迁移提示整句）的 owner 是 requirements § Shared Strings；verdict 集合与 `status → verdict` 映射的 owner 是 requirements FR-019；来源三态（`read` / `not-read` / `unavailable`）的语义与判定 owner 是 FR-014；受保护集合的枚举 owner 是 FR-017（承 062 FR-007）；失败措辞的封闭词表 owner 是 requirements § Failure Wording — Closed Banned Vocabulary。本文件只固定形态与义务，不复制这些表。表面分类（`external` = 人读面）与人读回应契约（三触发、三回应种类、事实锚点、零派发无参摘要）的 owner 是 `.specify/shared/definitions/surface-interface-definitions.md`；无参 `session-summary` 分支的触发与边界归 `references/run-mode.md` § Mode Routing / § Session Summary。
 
 ---
 

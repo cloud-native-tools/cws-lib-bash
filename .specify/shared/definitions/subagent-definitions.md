@@ -72,6 +72,8 @@ The word "subagent" covers three materially different execution mechanisms. Keep
 | **2. Virtual subagent** | The executing tool has **no** subagent capability; the current session *simulates* one: it adopts the agent definition's independent prompt/config and executes the task itself, in-session | None — shares the session's context, budget, and tools | None — strictly sequential | Inline — work happens in the visible session, but consumes its context |
 | **3. External subagent** | The orchestrator launches a **real, separate agent process** via shell — the **fork carrier** (same-family `qodercli` child through `.specify/skills/sdd-loop-driver/scripts/stage-runner.sh`) or the **subprocess carrier** (heterogeneous agent's own CLI child) | Full process & context isolation | True OS-level parallelism — **the only legal concurrency mechanism** | **Not automatic** — MUST follow the Visibility Contract below |
 
+**Virtual exclusion from settlement（virtual 排除于后台结算）**: virtual dispatch cannot detach from the session — the parent is the executor and no orphan edge exists — so virtual is excluded from background settlement. Unfinished virtual work MUST NOT be reported `completed`. The settlement contract (values, per-value evidence, reactions, violation kinds) is owned by [`superagent-definitions.md`](superagent-definitions.md) § Termination and is reached only by pointer; this section adds none of it.
+
 ### Mode notes
 
 - **Native is a single-delegation convenience, never a concurrency mechanism.** The **host-internal in-process subagent path is BANNED as a concurrency carrier** — neither a default nor a degradation option. In-process subagents share one process and one CPU core, so fan-out only fills one core; such a record MUST NOT be counted as the concurrency mechanism and MUST NOT be counted as satisfying the parallel-dispatch condition. A body that declares `N >= 2` units MUST use one of the two process carriers below.
@@ -198,5 +200,5 @@ The obligation binds all three execution modes (native / virtual / external) equ
 | **Agent Instance** (a.k.a. agent definition) | Responsibility-bound `.agent.md` (under `.specify/agents/instances/`) a subagent is launched from | `agent-definitions.md`; authored via `/speckit.agents`, `skills/internal/create-agent` |
 | **Subagent** (this document) | A running, task-scoped delegated Agent Execution | here |
 | **Team** | Multi-agent structure orchestrating several subagents | `/speckit.team`, `skills/internal/create-team` |
-| **Tool** | Pre-verified reusable capability record (`.specify/memory/tools/`) | `.specify/shared/definitions/tool-definitions.md` |
+| **Tool** | Pre-verified reusable capability record (`.specify/tools/`) | `.specify/shared/definitions/tool-definitions.md` |
 | **AI agent CLI** | A supported coding agent binary (`qodercli`, `claude`, …) | `docs/reference/cli/` |

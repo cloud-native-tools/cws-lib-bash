@@ -7,16 +7,32 @@
 # the carrier reaches it by
 # `.specify/shared/declarations/facts/non-disposable-review-surface.yaml#/statement`.
 #
-# Measured 2026-11-09 on this tree (ten roots, all present): archive 66 / derive 2 / goal 55 /
-# history 7 / memory 1225 / project 10 / review 1 / specs 2926 / state 27 / teams 74.
+# Measured 2026-11-12 on this tree (eleven declared roots; `.specify/goals`,
+# `.specify/project` and `.specify/review` are currently absent and are reported
+# declared-but-absent): anchoring 63 / archive 337 / derive 2 / history 12 /
+# memory 1592 / specs 4205 / state 167 / teams 82.
 fact: non-disposable-review-surface
 kind: closed-set
 statement:
+  - .specify/anchoring
   - .specify/archive
   - .specify/derive
-  - .specify/goal
+  - .specify/goals
   - .specify/history
-  - .specify/memory
+  - .specify/coaching
+  - .specify/evidence
+  - .specify/exec-quant
+  - .specify/feedback
+  - .specify/housekeeping
+  - .specify/knowledge
+  - .specify/migrate
+  - .specify/renumber
+  - .specify/retention
+  - .specify/sanitize
+  - .specify/session
+  - .specify/todo
+  - .specify/tools
+  - .specify/trigger
   - .specify/project
   - .specify/review
   - .specify/specs
@@ -26,4 +42,4 @@ consumers:
   - .specify/scripts/python/non-disposable-check.py
 former_carriers:
   - .specify/shared/definitions/non-disposable-definitions.md
-note: "Order is part of the value: the coverage declaration renders these roots in this order and the ten are a closed set, so a directory outside it is an undeclared sibling (a hint, never a candidate) and a member that is absent is reported with its reason instead of being counted as zero."
+note: "Order is part of the value: the coverage declaration renders these roots in this order and the members are a closed set, so a directory outside it is an undeclared sibling (a hint, never a candidate) and a member that is absent is reported with its reason instead of being counted as zero. Retired members: `.specify/goal` (singular) left the surface in feature 101 — project-level anchors now live under `.specify/anchoring` and action-level guidance under `.specify/goals`; the retired store container left it in feature 105, whose fourteen top-level stores are listed here and guarded equal to `.specify/shared/declarations/facts/runtime-store-layout.yaml#/statement/stores` by `tests/contract/test_runtime_store_layout.py`. The retired roots are recorded here, not carried as members."

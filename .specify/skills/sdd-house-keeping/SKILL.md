@@ -38,12 +38,12 @@ H3 STRENGTHEN 按依赖次序、按需：
              /speckit.history → /speckit.docs 深化 → /speckit.research
              → /speckit.feature 生成
 H4 VERIFY    五族前置检查（本地仅④⑤）+ 双矩阵复扫 + 符号链接 + hook health
-H5 REPORT    候选工作清单 + 运行报告（归档到 .specify/memory/housekeeping/）
+H5 REPORT    候选工作清单 + 运行报告（归档到 .specify/housekeeping/）
 ```
 
 ### H0 — Entry
 
-- **目标项目**：遵循共享契约 `.specify/shared/workflow/target-resolution.md`。**本 skill 强依赖 `.specify/`**：显式目标优先；未给 → 从会话 cwd **向上搜索**最近的合法 `.specify/` 根（显式本地路径则从其向上搜索）；项目根必须包含 `.specify/`（至少含 `.specify/memory/`、`.specify/scripts/`、`.specify/templates/` 之一）；解析为绝对路径；**拒绝 basename 为 `.specify` 的根**；目标是框架源仓且未显式指定时先警告。**找不到 `.specify/` → 拒绝执行**，提示运行 `sdd-project-setup`（install）或 `specify init <project-dir>`，可按需 handoff setup。远端先跑 execution-side target-root probe。
+- **目标项目**：遵循共享契约 `.specify/shared/workflow/target-resolution.md`。**本 skill 强依赖 `.specify/`**：显式目标优先；未给 → 从会话 cwd **向上搜索**最近的合法 `.specify/` 根（显式本地路径则从其向上搜索）；项目根必须包含 `.specify/`（至少含 `memory/`、`.specify/scripts/`、`.specify/templates/` 之一）；解析为绝对路径；**拒绝 basename 为 `.specify` 的根**；目标是框架源仓且未显式指定时先警告。**找不到 `.specify/` → 拒绝执行**，提示运行 `sdd-project-setup`（install）或 `specify init <project-dir>`，可按需 handoff setup。远端先跑 execution-side target-root probe。
 - **模式**：未给 → `check`（不执行不可逆清理，但自动执行可逆修复、git 干净前提下的重复编号重排与 docs 死链修复）；用户明确要求清理 → `cleanup`（在 check 基础上再执行破坏性回收，仍由 sanitize 既有单批确认保护）。
 - **命令面**：不假设目标项目的 `/speckit.*` 副本存在；H2 前探测命令副本，缺失时按 `.specify/skills/internal/<name>/SKILL.md` 直接加载 owner 技能，不假设 slash 命令可用。
 - 目标项目必须已有 `.specify/` 与 constitution；缺失 → 停止并 handoff `sdd-project-setup`（bootstrap 是 setup 的职责）。
@@ -57,7 +57,7 @@ python3 ${SKILL_HOME}/scripts/mechanism-inventory.py --project <project-dir> --j
 python3 ${SKILL_HOME}/scripts/logical-framework.py --project <project-dir> --json
 ```
 
-物理矩阵回答 `.specify/` 装没装，逻辑矩阵回答 instructions/features/docs 必选层与 goal/glossary/register/knowledge 推荐层、agents/teams 条件层配没配。两层都跑完才算 H1 完成；缺口凭据永远是**本次** H1，不是上次运行的记忆。
+物理矩阵回答 `.specify/` 装没装，逻辑矩阵回答 instructions/features/docs 必选层与 anchors/glossary/register/knowledge 推荐层、agents/teams 条件层配没配（`anchors` 层检查 `.specify/anchoring/*/anchor.md`，不读历史 `.specify/goal/` 路径）。两层都跑完才算 H1 完成；缺口凭据永远是**本次** H1，不是上次运行的记忆。
 
 **H2 的 migrate 前置（按需）**：H1 缺口凭据显示版本混杂态（机制盘点 partial/degraded 且 provenance 为旧版残留、`.specify/source.json` 落后于已安装 CLI，或 sanitize Migration lane 报告 `migrate-required`）时，先在 H2 次序最前调用 `/speckit.migrate`（dry-run → 自动 apply；可由回执恢复的项按可逆处理，无需二次确认），再进入 sanitize 等其余步骤；干净 workspace 具名 `migrate: not-required`。命令流 owner 是 `.specify/templates/commands/migrate.md`（本技能只决定时机与次序，不复述步骤、选项与退出码）；周期复核仍归 sanitize 的 Migration lane（一次性主入口与周期回退的分工按其 owner 文本）。
 
@@ -85,7 +85,7 @@ constitution 缺失不在本步 bootstrap；交回 `sdd-project-setup`。
 3. `/speckit.research` — 调研结论缺失或过期时补调研。
 4. `/speckit.feature` — 注册表稀疏或调研揭示缺口时生成特性条目。
 
-`/speckit.goal`、`/speckit.agents`、`/speckit.team` 的**首次定义**归 `sdd-project-setup`。若 H1 显示它们缺失（bootstrap gap），本 skill MUST NOT 静默跳过：记录 `bootstrap-gap: goal|agents|team` 并回交 setup，除非用户明确要求本 skill 维护；首次定义仍归 setup。
+`/speckit.anchor`（锚点存档，七模式）、`/speckit.goal`（行动级 Goal，四模式）、`/speckit.agents`、`/speckit.team` 的**首次定义**归 `sdd-project-setup`。若 H1 显示它们缺失（bootstrap gap），本 skill MUST NOT 静默跳过：记录 `bootstrap-gap: anchors|goals|agents|teams` 并回交 setup，除非用户明确要求本 skill 维护；首次定义仍归 setup。
 
 ### H4 — Verify
 
@@ -99,9 +99,9 @@ constitution 缺失不在本步 bootstrap；交回 `sdd-project-setup`。
 产出两件东西：
 
 1. **候选工作清单**（建议而非强制）：未完成 feature、大规模反馈改进、SPECKIT TODO 事项。它是本 skill 的**唯一候选清单所有者**；setup 不再产出 `sdd-candidates-*.yaml`。
-2. **运行报告**：归档到目标项目的 `.specify/memory/housekeeping/<UTC-ts>-<mode>.yaml`（一次运行一个文件；远端拓扑在目标侧写入）。字段、`check|cleanup` 的可空字段与 `sanitize_retention` 计数口径见 `./references/maintenance-recipes.md` § H5；本文件不复写 schema。
+2. **运行报告**：归档到目标项目的 `.specify/housekeeping/<UTC-ts>-<mode>.yaml`（一次运行一个文件；远端拓扑在目标侧写入）。字段、`check|cleanup` 的可空字段与 `sanitize_retention` 计数口径见 `./references/maintenance-recipes.md` § H5；本文件不复写 schema。
 
-不在目标项目创建 ad-hoc 目录；不借用 `.specify/state/`；运行报告只落 `.specify/memory/housekeeping/`。
+不在目标项目创建 ad-hoc 目录；不借用 `.specify/state/`；运行报告只落 `.specify/housekeeping/`。
 
 ## Hard Requirements
 
@@ -136,7 +136,7 @@ constitution 缺失不在本步 bootstrap；交回 `sdd-project-setup`。
 - `.specify/shared/guidelines/confirmation-gates.md` — 破坏性确认的唯一判据 owner。
 - `.specify/shared/guidelines/progress-reporting.md` — 长任务进度汇报 owner。
 - `.specify/shared/definitions/framework-map.md` — 目录与落点注册。
-- Bootstrap owner: `sdd-project-setup`（init/refresh/constitution/首次 goal/agents/team）。
+- Bootstrap owner: `sdd-project-setup`（init/refresh/constitution/首次 anchor/goal/agents/team）。
 - SDD stage owner: `sdd-loop-driver`。
 
 ## Subagent Delegation
@@ -163,9 +163,14 @@ constitution 缺失不在本步 bootstrap；交回 `sdd-project-setup`。
 
 This skill is an Execution Subject. Own-run observations (execution friction, missed gaps, wrong target resolution, duplicated owner logic) route through `improve-skills` against the canonical runtime directory `.specify/skills/sdd-house-keeping/` (framework source: `.specify/skills/sdd-house-keeping/`); the mutation route is `improve-skills`, validation is the skill-conformance suite plus the create-skills RED-GREEN pressure test, and the later comparison signal is the next run's observed behavior. The canonical workflow is owned by `.specify/shared/workflow/self-improvement-workflow.md`; this section does not restate it. Creation is capability evidence only, never evidence of improvement.
 
+## Default Response
+- `no_args` (session-or-status-summary): 以自然语言给出「This skill can run periodic house-keeping on a target SDD project」的当前状态或可执行结果摘要；没有可汇总内容时如实说明；不打印 usage 矩阵。
+- `unclear_input` (one-clarifying-question): 只提出一个能区分意图的具体问题（目标或范围二选一），不猜测执行；回答后按本技能声明的入口继续。
+- `unattended` (honest-stop): 无人值守时如实说明缺少的输入与已完成范围后停止，不阻塞等待、不代为回答。
+
 ## Wrap-up
 
-<!-- AUTO-GENERATED by probe-utils.py --action compile-embeds — truth source: .specify/shared/definitions/probe-definitions.md (## Handler / ## HandlerBinding) — fingerprint: 4682b9e38032 — do not edit; edit the registry, then recompile -->
+<!-- AUTO-GENERATED by probe-utils.py --action compile-embeds — truth source: .specify/shared/definitions/probe-definitions.md (## Handler / ## HandlerBinding) — fingerprint: 2845f5641171 — do not edit; edit the registry, then recompile -->
 
 **Runtime-mode gate.** If `${SKILL_WORKDIR}/.specify/` does not exist, this skill is running in standalone mode (a non–Spec Kit deployment, e.g. a global agent skills directory) — skip this entire Wrap-up step: no engine call, no feedback entry.
 

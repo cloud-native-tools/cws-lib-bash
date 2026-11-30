@@ -1,12 +1,15 @@
 # Script Interface Definitions — 脚本接口契约的唯一 owner
 
-**本文档是「脚本接口契约」(Script Interface Contract) 的唯一真源 (owner)。** 它拥有,并且只拥有以下五件事:
+**本文档是「脚本接口契约」(Script Interface Contract) 的唯一真源 (owner)。** 它拥有,并且只拥有以下六件事:
 
 1. **判定对象**:候选面如何派生、适用集与豁免集如何划分(`## 1. 判定对象与分类`)。
 2. **必备标志及其必备内容**:`-h` / `--help` / `--version` 各自必须回答什么(`## 2. 必备标志与必备内容`)。
 3. **零副作用边界**:标志在场时什么允许、什么禁止,取证在何处进行(`## 3. 零副作用边界`)。
 4. **未知选项的拒绝要求**:未声明的 `-*` token 如何被拒绝、`--` 边界如何生效(`## 4. 未知选项的拒绝`)。
 5. **豁免判据与已声明例外登记**:一个文件凭什么豁免,例外如何登记与复算(`## Declared Exceptions`)。
+6. **`classification` 标记的键与语法**:该标记的键名与 YAML frontmatter 语法由本文档拥有;两个取值
+   (`external` / `internal`)的**含义**与等价关系归 `.specify/shared/definitions/surface-interface-definitions.md`,
+   本文档不复述其含义,含义所有者也不复述本节的语法。
 
 其他任何位置——宪法模板、本仓宪法、指令模板与 `instructions.md`、生成器的 MUST include 清单、检查器、测试——
 MUST 以「摘要 + 路径」引用本文档,MUST NOT 复制本文档的必备内容标签清单或分类步骤清单。检查器
@@ -83,10 +86,13 @@ MUST 以「摘要 + 路径」引用本文档,MUST NOT 复制本文档的必备�
 
 ### 1.5 第三方来源判据(两顶帽子)
 
-一个候选判为「第三方/上游脚本」,当且仅当两条机械条件**同时**成立:它位于该技能的分发源之下
-(`skills/external/<name>/`),且该技能的 `SKILL.md` 声明 `classification: external`。后者是唯一机器标记,
-MUST NOT 增设「目录里有上游许可文件」这类第二分支。凡 `SKILL.md` 声明 `classification: internal` 的技能,
-无论落在 `skills/internal/` 还是 `skills/external/` 目录下,都判为框架源并就地补齐,不得走已声明例外。
+一个候选判为「第三方/上游脚本」,当且仅当它位于该技能的分发源之下(`skills/external/<name>/`)——
+**分发层路径是唯一信号**,MUST NOT 增设「目录里有上游许可文件」这类第二分支。
+
+`SKILL.md` 的 `classification` 标记只承载「面向」,其含义与等价关系归
+`.specify/shared/definitions/surface-interface-definitions.md`;该标记 MUST NOT 被读作来源判据,也不得由它推断来源
+(Feature 113 的有意替代,零回归证据见该特性批次记录)。落在该树中而声明 `internal` 的技能是一个非法的
+`layer-conflict`,由表面分类检查器 `.specify/scripts/python/surface-interface-check.py` 逐条点名,不在此处豁免。
 
 ---
 
@@ -189,7 +195,6 @@ python 侧:版本标志 MUST 在**每条子命令上**可解析(顶层 `action="
 
 - `path` 指向的文件存在;
 - `path` 位于 `skills/external/<skill>/` 之下;
-- 该技能的 `SKILL.md` 声明 `classification: external`;
 - 四列齐备,任一列为空即复算不成立。
 
 **处置列取值**:保留在入口层 · 停止分发该脚本 · 待上游修复。三者之外 MUST NOT 自造第四种。

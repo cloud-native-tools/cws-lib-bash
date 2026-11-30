@@ -12,7 +12,7 @@ classification: internal
 
 ## Goal
 
-Author a **single tool definition record** for the Spec Kit tools system — one of four types (`project-script`, `system-binary`, `shell-function`, `webhook`) — and persist it at `.specify/memory/tools/<name>.md` with a generated `tool_id`. This skill is the authoring engine invoked by `/speckit.tools` for **define** intent; the command recognizes intent and delegates here rather than rendering templates inline. Modifying an existing record is out of scope — see `improve-tools`.
+Author a **single tool definition record** for the Spec Kit tools system — one of four types (`project-script`, `system-binary`, `shell-function`, `webhook`) — and persist it at `.specify/tools/<name>.md` with a generated `tool_id`. This skill is the authoring engine invoked by `/speckit.tools` for **define** intent; the command recognizes intent and delegates here rather than rendering templates inline. Modifying an existing record is out of scope — see `improve-tools`.
 
 **Why a Tool exists** — a Tool is an **abstraction layer between an agent's intent and the environment's reality**, and it earns its keep two ways. (1) It **absorbs environment variance**: the same logical capability differs by command name, version, version-specific flags, CPU architecture, and OS, so an agent reasoning from training knowledge picks one plausible invocation and gets it wrong on the machine actually present. (2) It **replaces throwaway generated scripts**: without a Tool, an LLM writes ad-hoc script code per run, varying in quality and correctness and differing between runs. A record pins what was verified once so it is reused thereafter — buying **stability** (same behavior across runs and agents), **efficiency** (no re-deriving or re-validating the invocation, so less inference overhead), and **authority** (the record's behavioral rules override the model's built-in knowledge). The canonical definition is `.specify/shared/definitions/tool-definitions.md`.
 
@@ -51,13 +51,13 @@ Resolve these before writing anything. Mandatory fields have **no default** — 
 
 ## Workflow
 
-1. **Resolve the target and reject duplicates.** Check `.specify/memory/tools/<name>.md` and alias matches. If a record already exists, stop and hand off: offer `modify` (→ `improve-tools`) or `view`. Never silently overwrite an existing definition. When the same name exists under a *different* type, require explicit user disambiguation and present all matching records.
+1. **Resolve the target and reject duplicates.** Check `.specify/tools/<name>.md` and alias matches. If a record already exists, stop and hand off: offer `modify` (→ `improve-tools`) or `view`. Never silently overwrite an existing definition. When the same name exists under a *different* type, require explicit user disambiguation and present all matching records.
 2. **Collect mandatory fields from the user.** Ask for anything missing from the Intake table. **Do NOT auto-populate `source_identifier`, `description`, `arguments`, `returns`, or `behavioral_rules` from built-in knowledge about a well-known command** — that is the exact failure the record exists to prevent. If the user supplied only a name, offer discovery (step 3) to bootstrap a draft.
 3. **Bootstrap from discovery only when asked.** Run `.specify/scripts/bash/create-new-tools.sh --json --name <name> --action find` to locate a candidate source. A discovery-derived record MUST be saved with `status: Draft` and `discovery_origin: discovery-assisted`, labelled `Draft — pending user confirmation`; a manually authored one uses `discovery_origin: manual-entry`. Discovery proposes; the user confirms.
 4. **Author the record from the matching template.** Copy the template selected in the Capability Matrix and fill every placeholder. Preserve the template's section order and the `## Behavioral Rules` section — downstream consumers parse these headings. Write behavioral rules as `- {KEYWORD} {constraint}` bullets using only `MUST` / `MUST NOT` / `SHOULD` / `SHOULD NOT`. Append `${SKILL_HOME}/templates/tool-self-improvement.md` exactly once; it governs the Tool record, never the external executable.
 5. **Capture the verified environment.** Fill `## Environment Applicability` with what was actually observed: the version the contract was verified against, any version-specific flag differences, OS/architecture applicability and per-platform differences, a fallback when the primary source is unavailable, and a cheap preflight check. **Never claim a version, platform, or architecture that was not verified** — state what you verified and leave the rest blank. Where variance is known but one invocation cannot cover it, put the branch in the relevant field rather than silently pinning one form. Omit the section entirely when the capability genuinely does not vary.
 6. **Validate before persisting.** Confirm: `tool_type` is canonical; `name`, `source_identifier`, `description` are non-empty; behavioral-rule keywords are valid; `## Self-Improvement Contract` is present exactly once; and if `status: Verified`, at least one of `arguments` / `returns` is populated. If the source path/endpoint does not exist, warn the user but still allow creation as `Draft`. Contradictory user rules are persisted as-is with an advisory note — the user is the authority. Also check token-efficiency compliance per `.specify/shared/guidelines/token-efficiency.md`: behavioral rules must not direct whole-file injection of machine-managed data into LLM context; deterministic checks belong on the tool's program side.
-7. **Persist and generate the `tool_id`.** Write to `.specify/memory/tools/<name>.md`. The `tool_id` is the canonical form `<TOOL:.specify/memory/tools/<name>.md>` — generate it from the workspace-relative path, never hand-type it.
+7. **Persist and generate the `tool_id`.** Write to `.specify/tools/<name>.md`. The `tool_id` is the canonical form `<TOOL:.specify/tools/<name>.md>` — generate it from the workspace-relative path, never hand-type it.
 8. **Report.** State the record path, the `tool_id`, the resolved `status`, and — when the record is `Draft` — exactly which fields the user must supply to reach `Verified`. No registration table exists — the record file is the single source of truth (see `.specify/tools.md`).
 
 ## Constraints
@@ -118,7 +118,7 @@ If the guide exists, read it and apply the agent-specific tool mappings, best pr
 If you encounter an agent-specific obstacle during execution (e.g., a tool call is unavailable, output format doesn't match expectations, a workaround was needed), generate a feedback document at:
 
 ```
-.specify/memory/feedback/create-tools-<agent-slug>-<YYYY-MM-DDTHH-MM-SS>.md
+.specify/feedback/create-tools-<agent-slug>-<YYYY-MM-DDTHH-MM-SS>.md
 ```
 
 The feedback document MUST contain:
@@ -147,9 +147,16 @@ Only generate feedback when a genuine agent-specific obstacle was encountered.
 
 A persisted Tool record is an Execution Subject; the external binary, function, script process, or webhook is not. Every created record includes `## Self-Improvement Contract`, referencing `.specify/shared/workflow/self-improvement-workflow.md` and naming invocation/preflight evidence, record-field mutation boundaries, `improve-tools`, validation, and the later comparison signal. The contract MUST NOT authorize invoking the Tool during definition or bypass the Tool invocation preview gate. This `create-tools` Skill routes its own qualified run evidence through `improve-skills`.
 
+## Programmatic Contract
+- `invocation`: 以显式路径加载 `.specify/skills/internal/create-tools/SKILL.md` 并遵照正文执行（不经人类聊天入口）
+- `inputs`: 调用方按本技能正文的入口参数提供任务输入
+- `outputs`: 本技能正文声明的产出（报告 / 制品 / 写集），不产生声明之外的输出
+- `failure`: fail-closed：无法解析输入、制品无效或路径越界时停在本层并返回可行动错误；可执行体的退出码语义不变
+- `human_entry`: `/speckit.tools`
+
 ## Wrap-up
 
-<!-- AUTO-GENERATED by probe-utils.py --action compile-embeds — truth source: .specify/shared/definitions/probe-definitions.md (## Handler / ## HandlerBinding) — fingerprint: 4682b9e38032 — do not edit; edit the registry, then recompile -->
+<!-- AUTO-GENERATED by probe-utils.py --action compile-embeds — truth source: .specify/shared/definitions/probe-definitions.md (## Handler / ## HandlerBinding) — fingerprint: 2845f5641171 — do not edit; edit the registry, then recompile -->
 
 **Runtime-mode gate.** If `${SKILL_WORKDIR}/.specify/` does not exist, this skill is running in standalone mode (a non–Spec Kit deployment, e.g. a global agent skills directory) — skip this entire Wrap-up step: no engine call, no feedback entry.
 

@@ -413,6 +413,53 @@ Rationale: a long run's most expensive failure is silent drift — the loop keep
 the original direction has been lost. Rules loaded once at the start do not survive compaction;
 a persisted anchor plus a periodic review does, and it costs one cheap reload per core step.
 
+### XXII. AI-Generated Code Review Policy
+Code review follows the authorship of the change, so that a reviewer can always judge the
+work it reviews:
+- Human-written changes MUST be reviewed by humans through the git-branch-based review flow:
+  the change is proposed on a feature branch and merged only after human review approval.
+- AI-written changes MUST be reviewed by AI; that review flow is a direct merge to the
+  declared trunk, with no pull request opened, followed by an AI review pass that reads the
+  merged git history.
+- A change with mixed human and AI authorship MUST follow the human review flow.
+- The declared trunk, branch model and close-out discipline MUST be read from
+  `.specify/workflow/git.md`; this principle states who reviews, never which branch exists.
+- An AI review MUST read the merged git history (commits, diffs and messages) as its review
+  record, and MUST NOT depend on a separate review ledger or approval gate.
+- This policy MUST be the single authoritative statement of review ownership; any
+  instructions-level review policy MUST point to this principle instead of restating a
+  divergent rule. It governs the git-level review flow only; SDD artifact reviews and
+  quality gates remain in force.
+
+Rationale: review is useful only when the reviewer can judge the work, and authorship is the
+stable discriminator between human and AI changes. Collapsing both flows into one either
+burdens humans with reviewing machine output they did not write or lets AI-generated changes
+bypass review entirely; matching the review to the author keeps both flows accountable.
+
+### XXIII. Surface Interface Classification (表面接口分类)
+Every command and every skill is a surface with exactly one facing, and the facing decides the
+supported default experience:
+- A human-facing surface (`external`) is reached by a person expressing intent in natural
+  language; its default response is a human-readable answer — a summary, a status or one
+  concrete clarifying question — and MUST NOT be a program syntax manual.
+- A machine-facing surface (`internal`) is reached through a declared programmatic contract
+  (invocation, inputs, outputs, failure) and MUST NOT be registered as a human entry.
+- Every surface MUST declare its classification; the declaration is read from its marker and
+  MUST NOT be inferred from executor type, model, prompt wording, author or self-description.
+- The principle, the closed vocabulary, the human response contract and the programmatic
+  contract MUST have exactly one owner document,
+  `shared/definitions/surface-interface-definitions.md`, and MUST be referenced, not restated;
+  the marker's key and grammar stay owned by
+  `shared/definitions/script-interface-definitions.md`.
+- Enforcement is the read-only checker `scripts/python/surface-interface-check.py`; a defect is
+  named, never silently repaired.
+- This principle adds an interface obligation, not machinery: it MUST NOT justify a new
+  dispatch channel, a network surface or a second classification data file.
+
+Rationale: the surface's consumer decides its default shape. Mixing the two — answering a
+person with a flag matrix, or feeding a machine prose — makes both paths unusable; one
+declared facing keeps the human path valuable and the machine path decidable.
+
 ## [SECTION_2_NAME]
 <!-- Example: Additional Constraints, Security Requirements, Performance Standards, etc. -->
 

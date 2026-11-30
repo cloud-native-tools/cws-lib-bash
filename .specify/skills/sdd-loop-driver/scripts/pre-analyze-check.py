@@ -54,14 +54,19 @@ HEADING = re.compile(r"^(#{1,6})\s+")
 
 FR_DEF = re.compile(r"^- \*\*FR-(\d{3})\*\*:")
 SC_DEF = re.compile(r"^- \*\*SC-(\d{3})\*\*:")
-TASK_DEF = re.compile(r"^- \[[ xX>~]\] (T\d{3})")
-CLAUSE_DEF = re.compile(r"^- \*\*([A-Z]{2,4}-\d{2})\b")
+TASK_DEF = re.compile(r"^- \[[ xX>~]\] (T\d{3}[A-Za-z]?)")
+# Clause ids follow the syntax owner (.specify/shared/definitions/contract-clause-definitions.md):
+# canonical `C-<digits>` (dotted sub-number allowed) plus the legacy prefixed form.
+CLAUSE_ID = r"(?:[A-Z]{2,4}-\d{2}|C-\d+)(?:\.\d+)*"
+CLAUSE_DEF = re.compile(r"^\s*(?:[-*+]\s+)?\*\*(" + CLAUSE_ID + r")\b")
+CLAUSE_HEADING = re.compile(r"^#{1,6}\s+(" + CLAUSE_ID + r")\b")
+CLAUSE_TABLE = re.compile(r"^\s*\|\s*\*\*(" + CLAUSE_ID + r")\*\*\s*\|")
 FR_REF = re.compile(r"\bFR-(\d{3})\b")
 SC_REF = re.compile(r"\bSC-(\d{3})\b")
-CLAUSE_REF = re.compile(r"\b([A-Z]{2,4}-\d{2})\b")
+CLAUSE_REF = re.compile(r"\b(" + CLAUSE_ID + r")\b")
 NON_CLAUSE_PREFIXES = {"FR", "SC", "SHA", "ISO", "UTF"}
 BLOCKED_BY = re.compile(r"\[blockedBy:\s*([^\]]+)\]")
-TASK_TOKEN = re.compile(r"^T\d{3}$")
+TASK_TOKEN = re.compile(r"^T\d{3}[A-Za-z]?$")
 
 COUNT_CLAIMS = (
     ("FR", re.compile(r"(?<![\w-])(\d{1,3})\s*FR\b")),
@@ -75,6 +80,14 @@ HISTORICAL_LINE = re.compile(
 COUNT_SKIP_LINE = re.compile(
     r"(?i)\bgiven\b|\bwhen\b|\bthen\b|fixture|夹具|示例|例如|举例|e\.g\.|"
     r"interval|区间|范围|threshold|ceiling|上限|下限|端点")
+# F18 residual (2026-11-24): a GATE row quotes a shell count command and a DoD row
+# states a completion condition. Neither is a claim about how many tasks the feature
+# defines, so a number next to `任务行` / `tasks` there is not a count claim. Only the
+# row-start marker is skipped: a task row or prose line that merely mentions a GATE
+# id keeps its claim.
+GATE_DOD_ROW = re.compile(
+    r"^\s*(?:[-*+]\s+)?(?:\[[ xX>~]\]\s+)?(?:\*\*)?(?:GATE|DoD)-\d+",
+    re.IGNORECASE)
 
 BACKTICK = re.compile(r"`([^`\n]+)`")
 PATH_TOKEN = re.compile(r"^[A-Za-z0-9._-]+(?:/[A-Za-z0-9._-]+)+/?$")
@@ -436,7 +449,8 @@ def definitions(files, spec_dir):
                         tasks[key] = (path, number)
                     continue
             if owner == "contracts":
-                match = CLAUSE_DEF.match(line)
+                match = (CLAUSE_DEF.match(line) or CLAUSE_HEADING.match(line)
+                         or CLAUSE_TABLE.match(line))
                 if match:
                     key = match.group(1)
                     if key in clauses:
@@ -513,7 +527,8 @@ def check_counts(files, fr, sc, tasks, findings, spec_dir):
     for path in files:
         rel = os.path.relpath(path, spec_dir)
         for number, line in live_lines(read_file(path)):
-            if HISTORICAL_LINE.search(line) or COUNT_SKIP_LINE.search(line):
+            if (HISTORICAL_LINE.search(line) or COUNT_SKIP_LINE.search(line)
+                    or GATE_DOD_ROW.match(line)):
                 continue
             for kind, pattern in COUNT_CLAIMS:
                 expected = actual[kind]
@@ -1073,7 +1088,7 @@ def resolve_claimed_status(spec_dir, repo):
         if status is not None:
             return status
     if repo:
-        repo_registry = os.path.join(repo, ".specify", "memory", "features.md")
+        repo_registry = os.path.join(repo, ".specify", "features.md")
         if os.path.isfile(repo_registry):
             status = registry_status(repo_registry, key)
             if status is not None:
@@ -1220,6 +1235,32 @@ def apply_waivers(findings, waivers):
     return waived
 
 
+def resolve_repo_root(spec_dir, requested):
+    """The repo root a declared-path check resolves against.
+
+    An explicit ``--repo`` always wins. Without it, derive the root from the nearest
+    ancestor carrying a ``.specify/`` child: the standard spec tree is
+    ``<repo>/.specify/specs/<NNN-slug>/``, so its repo root is unambiguous. Deriving it
+    here closes the old false green where an omitted ``--repo`` silently disabled every
+    path check. Pure Python: this gate makes no subprocess call outside the opt-in
+    ``--triple-structure`` delegation.
+    """
+    if requested:
+        return os.path.abspath(requested)
+    current = os.path.abspath(spec_dir)
+    while True:
+        if os.path.isdir(os.path.join(current, ".specify")):
+            return current
+        parent = os.path.dirname(current)
+        if parent == current:
+            break
+        current = parent
+    sys.stderr.write(
+        "pre-analyze-check: warning: repo root not resolved (no .specify ancestor); "
+        "declared-path checks are skipped; pass --repo to judge them\n")
+    return ""
+
+
 def run(args):
     spec_dir = os.path.abspath(args.spec_dir)
     if not os.path.isdir(spec_dir):
@@ -1228,7 +1269,7 @@ def run(args):
     for name in stage_inputs:
         if not os.path.isfile(os.path.join(spec_dir, name)):
             raise InputError("%s stage requires %s" % (args.stage, name))
-    repo = os.path.abspath(args.repo) if args.repo else ""
+    repo = resolve_repo_root(spec_dir, args.repo)
 
     files = formal_files(spec_dir)
     fr, sc, tasks, clauses, duplicates = definitions(files, spec_dir)
@@ -1298,7 +1339,8 @@ def main(argv=None):
     parser.add_argument("--spec-dir", required=True)
     parser.add_argument("--stage", choices=tuple(STAGES), default="tasks")
     parser.add_argument("--repo", default="",
-                        help="repo root for declared-path existence checks")
+                        help="repo root for declared-path existence checks; defaults to the "
+                             "nearest ancestor .specify directory's parent")
     parser.add_argument("--strict", action="store_true",
                         help="treat missing-path advisories as blocking")
     parser.add_argument("--waive", action="append", default=[],

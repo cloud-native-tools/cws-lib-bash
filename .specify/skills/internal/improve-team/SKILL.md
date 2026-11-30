@@ -23,7 +23,7 @@ Goal anchor (Constitution Principle XIII): this skill is a Better-Harness instru
 | Input | Required | Description |
 |-------|----------|-------------|
 | target team | yes | Slug/name resolving to `.specify/teams/<slug>/team.md`. |
-| improvement direction | yes | What to change: **redefine the goal** (cascades into structure realignment — see `references/goal-editing.md`), add/remove member, change pattern, tune thresholds/parallelism/dimensions, tune the **summary refresh** (`config.summary`: enable/disable, cadence `every`, delivery directory, interactivity — see `../create-team/references/summary-mapping.md`) or bind the team to a **goal** (`goal_slug`), or — for a `continuous` team — **promote/demote maturity** (L1→L2→L3), tune budget/constraints/cadence, or fix verifier independence. |
+| improvement direction | yes | What to change: **redefine the anchor** (cascades into structure realignment — see `references/goal-editing.md`), add/remove member, change pattern, tune thresholds/parallelism/dimensions, tune the **summary refresh** (`config.summary`: enable/disable, cadence `every`, delivery directory, interactivity — see `../create-team/references/summary-mapping.md`) or bind the team to an **anchor** (`anchor_slug`), or — for a `continuous` team — **promote/demote maturity** (L1→L2→L3), tune budget/constraints/cadence, or fix verifier independence. |
 | evidence | recommended | Normalized findings evidence from the **runs lane** (team run reports, Post-Run Critique notes, cycle logs — all consumed via `evidence-utils.py`, per `.specify/shared/workflow/evidence-step.md`): non-convergence, oscillating scores, territory conflicts, stale member references, budget overruns, false-positive rate, runaway token spend. |
 
 ## Behavior
@@ -43,8 +43,8 @@ names this team through `team_slug`, its `## Territory` section is the crew's on
 Expanding it is an **explicit, disclosed applied modification — one record per team**, never an
 optimizer guess:
 
-1. **Load and validate** — read `<spec-dir>/handoff.md`; `goal_slug` and `team_slug` MUST resolve
-   to `.specify/anchoring/<goal_slug>/goal.md` and `.specify/teams/<team_slug>/team.md`. A
+1. **Load and validate** — read `<spec-dir>/handoff.md`; `anchor_slug` and `team_slug` MUST resolve
+   to `.specify/anchoring/<anchor_slug>/anchor.md` and `.specify/teams/<team_slug>/team.md`. A
    dangling key is refused; this skill never repairs the contract itself and never guesses a
    missing binding.
 2. **Expand `## Territory` into `territory.write`** — every granted entry lands in this team's
@@ -84,7 +84,7 @@ after the writeback is verified (C-64/C-67 of `contracts/handoff-contract.md`).
 | Continuous loop makes bad auto-changes | Jumped past L1, or verifier not independent | Demote `maturity` to L1 (report-only); make the verifier a **separate** sub-agent with a default-REJECT stance |
 | Continuous loop ready for more autonomy | ≥2 L1 cycles, <20% false positives, verifier proven, constraints authored | Promote `maturity` L1→L2 (or L2→L3) per operating-loops.md graduation gates |
 | Summary refresh too costly on a fast cadence | `config.summary.every` too low for the team's cycle rate | Raise `every` (continuous defaults to 5); never set it to 1 for a `continuous` team — full charting per cycle is the cost profile the mechanism exists to avoid |
-| Goal progress invisible across sibling teams | Teams pursuing one goal have not declared a shared `goal_slug`, so each resolves to its own inferred goal | Declare the same `goal_slug` on every team serving that goal; their histories then aggregate into one goal summary (prior contributions are preserved on migration) |
+| Anchor progress invisible across sibling teams | Teams pursuing one anchor have not declared a shared `anchor_slug`, so each resolves to its own inferred anchor | Declare the same `anchor_slug` on every team serving that anchor; their histories then aggregate into one anchor summary (prior contributions are preserved on migration) |
 | Summary never appears for a team | `config.summary.enabled` was explicitly set to false, or every run is gated | Re-enable it, or check the run report's `Summary:` status line — it distinguishes cadence skips, budget skips and no-material declines |
 | Continuous `STATE.md` grows unbounded | Resolved items never pruned | Enforce per-cycle pruning of resolved/closed items in the state spine |
 
@@ -104,9 +104,16 @@ after the writeback is verified (C-64/C-67 of `contracts/handoff-contract.md`).
 
 Start every run with SI-0 from `.specify/shared/workflow/self-improvement-workflow.md`. This skill is Assisted Improvement by default; a persisted Team’s own run report/Post-Run Critique may preserve origin=`self` while `improve-team` acts as delegated improver. Behavior, maturity, budget, territory, or autonomy changes keep the continuous-loop gates and independent verifier. Reuse Behavior step 2 as SI-2, write the Step-E intervention ledger, report outcome pending, and wait for a comparable team run before claiming improvement.
 
+## Programmatic Contract
+- `invocation`: 以显式路径加载 `.specify/skills/internal/improve-team/SKILL.md` 并遵照正文执行（不经人类聊天入口）
+- `inputs`: 调用方按本技能正文的入口参数提供任务输入
+- `outputs`: 本技能正文声明的产出（报告 / 制品 / 写集），不产生声明之外的输出
+- `failure`: fail-closed：无法解析输入、制品无效或路径越界时停在本层并返回可行动错误；可执行体的退出码语义不变
+- `human_entry`: `/speckit.improve`
+
 ## Wrap-up
 
-<!-- AUTO-GENERATED by probe-utils.py --action compile-embeds — truth source: .specify/shared/definitions/probe-definitions.md (## Handler / ## HandlerBinding) — fingerprint: 4682b9e38032 — do not edit; edit the registry, then recompile -->
+<!-- AUTO-GENERATED by probe-utils.py --action compile-embeds — truth source: .specify/shared/definitions/probe-definitions.md (## Handler / ## HandlerBinding) — fingerprint: 2845f5641171 — do not edit; edit the registry, then recompile -->
 
 **Runtime-mode gate.** If `${SKILL_WORKDIR}/.specify/` does not exist, this skill is running in standalone mode (a non–Spec Kit deployment, e.g. a global agent skills directory) — skip this entire Wrap-up step: no engine call, no feedback entry.
 

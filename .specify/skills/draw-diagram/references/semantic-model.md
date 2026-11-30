@@ -20,7 +20,7 @@ auto_layout_intent:   # auto-layout 引擎降级意图（无法兑现精确 x/y 
   equal_height_priority: low | medium | high   # 分区等高优先于元素精确位置
 style_intent:    monochrome | hand-drawn | theme-color | brand
 weight_plan:     # 语义视觉强弱（注意力层级）：大模块边界 > 小模块边界 > 数据流
-  tiers:         # 粗细+深浅编码权重；色相只编码语义路径，不编码权重
+  tiers:         # 粗细+深浅编码权重；色相只编码语义路径（≤5 种、一色一义，§ 构图与样式五则），不编码权重
     - { t: T1, targets: zone-borders }        # 大区/顶层分区边界：最粗最深
     - { t: T2, targets: submodule-and-leaf-borders }   # 子模块/组件/叶元素边界
     - { t: T3, targets: flows }               # 数据流/依赖连线：最细最浅
@@ -28,19 +28,51 @@ weight_plan:     # 语义视觉强弱（注意力层级）：大模块边界 > �
   key_paths: [relation-id]   # 关键路径在 T3 内用色相抬升；粗细封顶 = T2，不得反压结构
 artifact_intent: static-embed | interactive-html | editable-whiteboard | repo-text | pixel-reproduction
 fidelity_intent: reproduction | fresh        # 复刻既有图 vs 新建
+layout_policy: preserve | optimize        # 缺省 preserve；几何写入者随它分流，见 § 几何归属
 interactivity_intent:    # 交互语义规约（不是备注字段）——形式分类/档位/默认值/验收判据 owner：本文件 § 交互语义与验收
   level: none | basic | rich
   forms: [hover | click | filter | expand-collapse | zoom-pan | brush | linked-highlight | dashboard]   # 可多选；level=none 时为空
 editability_intent:   none | whiteboard-edit | text-edit
 ```
 
+## 布局授权
+
+`layout_policy: preserve | optimize` 与 `fidelity_intent` 独立；缺省 `preserve` 保留源几何、相对位置与走线。仅用户明确允许优化时设 `optimize`，并在本次 SDS 交接记录中保留授权依据；元素、关系方向/标签、分区归属及源图实测权重仍须保真，不删边、不合并不同关系、不虚构网关。优化后的最终几何必须冻结并回读，源与导出同源；结构通过不代表字体或视觉通过。
+
+## 几何归属（who writes the box）
+
+| layout_policy | 前门交给引擎的 | 几何由谁生成 | 验收 |
+|---|---|---|---|
+| `preserve` | 语义 + 完整几何（canvas / box / zone box / anchor / gap） | 前门：复刻测量源图，新建先规划网格 | 引擎零偏离兑现；不可兑现项按 Deviation Declaration 声明 |
+| `optimize` | 语义 + 布局意图与约束（分区成员、方向/宽高比、weight_plan、key_paths、阅读顺序、不得穿越/合并的硬约束）；**不含元素 box** | 引擎按其原生图类生成；冻结后回填 SDS（注明引擎与版本） | 回填几何回读零偏差 + quality-gate.md 四轴 |
+
+- `optimize` 里前门**不预先固定 box，也不以 box 冻结挡住风格探索**；但空间语义仍是前门决策，引擎只决定「怎么画」。
+- 回填的几何就是本次 SDS 的冻结几何，源与导出必须同源于它；改动几何须新起一轮并保留旧版，不在导出时移动。
+- `preserve` 下引擎的布局/路由 pass 不得移动 box（drawio 的 ELK/libavoid 见该引擎条目的执行面约束）。
+- 两种模式都不得删边、合并关系或增加中转业务实体；复刻类缺省 `preserve`，`optimize` 也不得把 `reproduction` 偷换成 `fresh`。
+
+### 固定几何架构 JSON（drawio 编译子集）
+
+这是完整 SDS 的显式投影，不是自动将通用 LDM 猜成引擎输入。调用方保留完整语义模型，以此固定 JSON 交给 drawio 编译器；未知字段拒绝而非静默丢弃：
+
+```text
+title, canvas:{w,h}, fidelity_intent:"reproduction", layout_policy:"preserve"|"optimize",
+zones:[{id,label,parent?,box:{x,y,w,h},fill?,fontSize?}],
+elements:[{id,label,zone,box:{x,y,w,h},fontSize?,bold?}],
+relations:[{id,from,to,label?,color?,source_side?,target_side?,via?:[{x,y}],label_position?:{x,offset:{x,y}}}],
+uncertain?:[...], style?:{...}
+```
+
+所有 box/via 为画布绝对坐标；`parent` 只引用 zone，元素 `zone` 必填；省略 zone.parent 表示默认层。边可连接元素或 zone，ID 全局唯一且不占用结构 ID `0`/`1`。side 为 `left|right|top|bottom`。`uncertain` 仅随报告携带，不推断成边。style 的支持项、端口和 preserve 走线条件归 [drawio 工具入口](types/drawio/drawio.md#本地编译与回读校验)。
+
 ## 构建纪律
 
 1. **带出处摘要先行**：富上下文（文档/代码/目标图）先产出摘要（组件、关系、分区、核心流程，逐条标出处），LDM 只从摘要 + 用户意图构建
 2. **不臆造**：摘要没有的元素/关系不得进入 LDM；目标图看不清的结构标 `uncertain` 并在委派时声明
-3. **复刻不改版**：`fidelity_intent=reproduction` 时 zones 的 layout 与 elements 的相对位置语义照抄源图（如 equal-height 分区、stagger 列），不得"优化"
+3. **语义保真与布局权限分离**：`fidelity_intent=reproduction` 不因版面优化改变；独立 `layout_policy` 的授权、缺省与验收以本文件「布局授权」为准
 4. **产物意图显式**：用户没说的 artifact_intent 按 tie-break 默认并在回报中声明假设
-5. **强弱计划必做**：含多层结构的图（zones 非空或元素 >15）必须填 `weight_plan`——委派前把每个 zone/子容器/叶元素/边族分配到 T1–T4；**前门只决定「什么该更显眼」，引擎技能决定「怎么画粗」**（各引擎「强弱实现」小节）；全图单一线宽/单一边框粗细判不合格
+5. **强弱计划必做**：含多层结构的图（zones 非空或元素 >15）必须填 `weight_plan`——委派前把每个 zone/子容器/叶元素/边族分配到 T1–T4；**前门只决定「什么该更显眼」，引擎技能决定「怎么画粗」**（各引擎「强弱实现」小节）
+6. **层级先于布局**：先确定 zones 的包含/并列与上下游层级，再规划几何；构图纪律（层级 → 框架填满 → 网格 → 颜色 → 虚实/图标）见下文 § 构图与样式五则；全图单一线宽/单一边框粗细判不合格
 
 ## 交互语义与验收（interactivity_intent —— 可交互图表的前门规约）
 
@@ -92,13 +124,13 @@ editability_intent:   none | whiteboard-edit | text-edit
 |------|---------|
 | 元素 | 数量与标签集合一致（`uncertain` 项已声明） |
 | 关系 | 边集合一致且方向一致（hub-spoke 的扇出数一致） |
-| 分组 | zone 成员与边界语义一致（equal-height 等 layout 语义保留） |
+| 分组 | zone 成员与层级一致；`preserve` 保留边界与相对位置语义，`optimize` 对照已授权并冻结的几何验收 |
 | 产物形态 | 与 artifact_intent 匹配（可编辑/交互/文本/静态） |
 | 强弱 | `weight_plan` 层级在产物中可辨：边框粗细/深浅按 T1>T2>T3 递减、流线最细最浅；关键路径仅色相抬升且粗细 ≤ T2；全图单一线宽判不合格 |
 | 风格 | 与 style_intent 匹配（monochrome 复刻不得引入彩色主题） |
 | 交互 | `level ≠ none` 时逐声明 form 可复现一次「输入 → 可见变化」（判据见 § 交互语义与验收）；`level = none` 零交互义务 |
 
-## Geometry（几何层 —— 语义层产出，语法层实现）
+## Geometry（几何层 —— 空间语义归语义层，精确坐标的写入者按 § 几何归属 分流）
 
 ```yaml
 canvas: { w: <px>, h: <px> }          # SDS 声明的画布尺寸
@@ -111,9 +143,23 @@ relations:
 ```
 
 纪律：
-1. 几何是**语义决策**（谁和谁同区、谁居中、分区等高、列错位），不是引擎语法——由 draw-diagram 产出
-2. 复刻类请求：几何从源图测量得来（像素测量或比例估算），照抄源版面语义
-3. 新建类请求：先规划网格（列宽/行高/间距/枢纽居中/上下游排布），再落坐标；文本宽度按 CJK≈fontSize×字数、ASCII≈fontSize×0.6×字数 预留
+1. 分清两层：**空间语义**（谁和谁同区、谁居中、分区等高、列错位、方向/宽高比、阅读顺序）始终是语义决策，由 draw-diagram 决定；**精确坐标**（每图元 box、via、anchor）的写入者随 `layout_policy` 变化——`preserve` 由前门测量/规划后写 SDS，`optimize` 由引擎生成并冻结回填（§ 几何归属）
+2. 复刻类先测量源几何；默认照抄，只有 `layout_policy=optimize` 才按授权改由引擎规划。检查元素/分区重叠、包含、标题占位、正交与穿框；交叉/共线量化报告，不以估算文本宽度声称视觉验收通过
+3. 新建类请求（`preserve` 下）：先规划网格（列宽/行高/间距/枢纽居中/上下游排布），再落坐标；文本宽度按 CJK≈fontSize×字数、ASCII≈fontSize×0.6×字数 预留
+
+## 构图与样式五则（引擎无关的构图纪律 —— 用户绘图心得，2026-11-27）
+
+前门在 Step 1 决定「怎么排、用哪个维度编码」；各引擎层只决定绝对色值、线型与图标集的实现。五则是构图纪律，不是风格偏好；复刻类（`fidelity_intent=reproduction`）按源图保留，偏离须在结果清单中声明。
+
+| # | 规则 | 落到的 LDM 字段 | 可检查的判据 |
+|---|------|-----------------|-------------|
+| 1 | **层级先行**：先弄清元素之间的层级（谁包含谁、谁并列、谁在上游/下游），再谈布局；层级来自带出处摘要，不从位置反推 | `zones`（嵌套/并列）、`layout_intent`、`relations.kind=contains` | 每个 zone 的父子关系与并列关系在 SDS 中显式；没有「画在一起但无层级说明」的元素 |
+| 2 | **最外层框架填满画布**：顶层分区盒铺满整张图（边缘对齐画布、分区之间无大块空白），分区边界对齐成整齐的行/列 | `canvas`、顶层 `zones[].box`、`layout_policy` | 顶层 zone 盒并集覆盖 ≥ 画布的 95%（留边距）；相邻顶层 zone 的边共线 |
+| 3 | **内部元素上网格**：同一分区内元素按同一列宽/行高与等距间隙排布，大小相近（只有语义权重或标签长度需要时才允许差异），对齐方式一致 | `zones[].layout: grid/columns/stack`、`elements[].box`、`auto_layout_intent` | 同一分区内元素宽高极差 ≤ 20%（最长标签除外）；中心线或边缘落在同一网格线 |
+| 4 | **颜色是一个信息维度**：每种颜色只代表一种含义（语义类别或路径），全图颜色种类 **≤ 5**；超过即拆图或合并类别，不得用相近色制造新维度 | `weight_plan.key_paths`、`style_intent` | 色相数可数且 ≤ 5；每个色相在图例中有且只有一个含义 |
+| 5 | **虚实与图标只做大类区分**：虚线/实线与图标风格各自只能表达一个粗粒度类别（如「逻辑边界 vs 部署边界」「外部 vs 自建」），不得用来表达精确含义（数值、顺序、版本），也不得一个通道承载两种类别 | `weight_plan.tiers`（虚实实现）、`elements[].kind`（图标实现） | 每种线型/图标族在图例中只对应一个类别标签；同一图内不出现「虚线既表示可选又表示外部」 |
+
+第 2/3 则在 `layout_policy=optimize` 下作为约束交给引擎、冻结后回读验收；第 4/5 则的绝对色值与线型由各引擎「强弱实现 / 样式实现」小节落实，前门只声明语义。
 
 ## Visual Weights / weight_plan（视觉权重语义 —— "应该画多显眼"，不是"怎么画"）
 
