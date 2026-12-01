@@ -15,7 +15,7 @@ classification: external
 
 Keep the **documentation space** converged toward its desired state, and create new compliant documents on commission. There is **only one run mode — reconcile** — following [`.specify/shared/patterns/reconcile-pattern.md`](../../shared/patterns/reconcile-pattern.md): never add new top-level modes; new needs are new inputs to the same engine.
 
-**Managed space (A zone)**: root entry files + `docs/` tree. **Read-only (B zone)**: source code, `.specify/specs/`, `.specify/memory/`. **Anchors (C zone, skip)**: compatibility symlinks, generated per-tool copies, the `docs/.speckit/` machine area (target-structure declaration + run artifacts — never triaged as content), machine-maintained state files at the docs root (e.g. a legacy pre-migration `docs/git-workflow.md`; current git workflow state lives at `.specify/workflow/git.md`, outside the docs space), and any site-tooling directory that a presentation layer placed inside `docs/` (`layouts/`, `static/`, `public/`, `resources/`, `themes/`, `archetypes/`, dot-directories) — those are **not documentation**: never triage them as content, never archive them. Archive zone: `docs/archive/` (reader-visible, tracked). Run artifacts workspace: `${SKILL_WORKDIR}/docs/.speckit/` (never mixed into `docs/` as content).
+**Managed space (A zone)**: root entry files + `docs/` tree. **Read-only (B zone)**: source code, `.specify/specs/`, runtime stores under `.specify/`. **Anchors (C zone, skip)**: compatibility symlinks, generated per-tool copies, the `docs/.speckit/` machine area (target-structure declaration + run artifacts — never triaged as content), machine-maintained state files at the docs root (e.g. a legacy pre-migration `docs/git-workflow.md`; current git workflow state lives at `.specify/workflow/git.md`, outside the docs space), and any site-tooling directory that a presentation layer placed inside `docs/` (`layouts/`, `static/`, `public/`, `resources/`, `themes/`, `archetypes/`, dot-directories) — those are **not documentation**: never triage them as content, never archive them. Archive zone: `docs/archive/` (reader-visible, tracked). Run artifacts workspace: `${SKILL_WORKDIR}/docs/.speckit/` (never mixed into `docs/` as content).
 
 **Scope is the basic structure only.** Capabilities layered *on top of* a converged structure are other skills' — hand off, never absorb:
 
@@ -180,6 +180,11 @@ This skill is self-contained for structure work: it owns its deterministic engin
 ## Self-Improvement Alignment
 
 Documents and documentation spaces created here are Harness assets, not Execution Subjects by default; do not inject a self-improvement contract into them. Their content/structure changes remain Assisted Improvement through `improve-docs` or `create-docs`. This `create-docs` Skill is itself an Execution Subject: qualified evidence from its own runs may enter `.specify/shared/workflow/self-improvement-workflow.md` and route to `improve-skills`.
+
+## Default Response
+- `no_args` (session-or-status-summary): 以自然语言给出「This skill can standardize, create」的当前状态或可执行结果摘要；没有可汇总内容时如实说明；不打印 usage 矩阵。
+- `unclear_input` (one-clarifying-question): 只提出一个能区分意图的具体问题（目标或范围二选一），不猜测执行；回答后按本技能声明的入口继续。
+- `unattended` (honest-stop): 无人值守时如实说明缺少的输入与已完成范围后停止，不阻塞等待、不代为回答。
 
 ## Wrap-up
 

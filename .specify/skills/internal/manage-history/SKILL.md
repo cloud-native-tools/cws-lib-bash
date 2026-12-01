@@ -80,7 +80,7 @@ measure.
    wall clock only.
 3. **Report coverage first, then entries** — one row per declared root in declared order (present / count / excluded
    reason), then per entry: `path:line`, class, `detection`, evidence refs, severity, state, proposed disposition.
-4. **Nothing is written**: no tracked path, no `.specify/history/` write, no `.specify/memory/sanitize/findings.json`.
+4. **Nothing is written**: no tracked path, no `.specify/history/` write, no `.specify/sanitize/findings.json`.
    `.specify/.tmp/` is this stage's only scratch and it is git-ignored by `.specify/.gitignore` (`.tmp/`).
 
 ### Step A: 设计（方案） (design) — zero write
@@ -204,7 +204,7 @@ starts only after Step B and only on the **confirmed set**; Steps 1–6 keep the
    `data-model.md` § E-7 — `readings` (before/after detection readings of the same scope), `paths` (changed-path
    list, every rename pair included), `corpus` (the corpus entry ids this group disposes; empty when none),
    `dispositions` (one record per entry, owner page § Disposal Pathways). A file missing one of the four segments
-   does not make the repair valid. Evidence MUST NOT go into `.specify/memory/sanitize/findings.json` or into
+   does not make the repair valid. Evidence MUST NOT go into `.specify/sanitize/findings.json` or into
    `.specify/history/`, and no second evidence store may be created (FR-035).
 4. **Disposal channels.** `correct` / `supersede` are reversible with one `git checkout -- <path>`. `archive` is a
    **move** (`git mv` semantics): the disposition record carries the `source → archive` mapping, the superseded text
@@ -233,6 +233,13 @@ starts only after Step B and only on the **confirmed set**; Steps 1–6 keep the
 - **Single-session data operations** (export, naming, archiving one session as a data object) are `/speckit.session`'s job — that command manages session **data** and does not parse content into concepts. This skill always operates on the full corpus and parses content into themes.
 - **Memory persistence** (writing distilled knowledge into long-term project memory) is not this skill — the invoking command offers it as a follow-up; this skill writes only `.specify/history/` for the distillation face and the confirmed execute-segment paths (repairs plus the spec's `test-evidence/`).
 - **Codifying conventions** surfaced by the distillation (constitution / instructions updates) is separate commands' work; this skill only records them in the history documents.
+
+## Programmatic Contract
+- `invocation`: 以显式路径加载 `.specify/skills/internal/manage-history/SKILL.md` 并遵照正文执行（不经人类聊天入口）
+- `inputs`: 见本技能 `## Input Contract`
+- `outputs`: 本技能正文声明的产出（报告 / 制品 / 写集），不产生声明之外的输出
+- `failure`: fail-closed：无法解析输入、制品无效或路径越界时停在本层并返回可行动错误；可执行体的退出码语义不变
+- `human_entry`: `/speckit.history`
 
 ## Wrap-up
 

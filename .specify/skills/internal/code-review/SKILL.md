@@ -125,7 +125,7 @@ classification: internal
 - 回执不得被引作读者基准判定的证据（never evidence for the reader-baseline judgement）：读者基准问的是"表达能否被目标读者读懂"，回执问的是"这份 delta 有没有被逐文件看过"——不是同一个问题的两个度量，谁也不能为另一方作证。
 - 反向同样成立：FR-027 禁止的是把编译/测试/覆盖率结果当作表达类评审面的判定对象，它禁止的是**那个对象**，因此 never forbids the receipt——本回执由 FR-014 要求，是"不冒充已读"的证据形态。两个方向都写下来，是为了让任何一方都不能被引作另一方的依据。
 
-不变量保持不变，本特性不做新增：反馈条目仍是一条一件地落在 `.specify/memory/feedback/`（`scope: local`，一条只属于一个单元的一次运行），零自动传输，反馈目标仍是框架本身；本特性不新增 intake 存储、不新增第二套反馈聚合目录、不新增反馈 id 族，也没有任何上传路径。
+不变量保持不变，本特性不做新增：反馈条目仍是一条一件地落在 `.specify/feedback/`（`scope: local`，一条只属于一个单元的一次运行），零自动传输，反馈目标仍是框架本身；本特性不新增 intake 存储、不新增第二套反馈聚合目录、不新增反馈 id 族，也没有任何上传路径。
 
 ## Resource ID
 
@@ -151,6 +151,13 @@ This Skill follows the canonical `${SKILL_HOME}` / `${SKILL_WORKDIR}` path conve
 
 ### Assets (`${SKILL_HOME}/assets/`)
 - No assets currently.
+
+## Programmatic Contract
+- `invocation`: 以显式路径加载 `.specify/skills/internal/code-review/SKILL.md` 并遵照正文执行（不经人类聊天入口）
+- `inputs`: 调用方按本技能正文的入口参数提供任务输入
+- `outputs`: 本技能正文声明的产出（报告 / 制品 / 写集），不产生声明之外的输出
+- `failure`: fail-closed：无法解析输入、制品无效或路径越界时停在本层并返回可行动错误；可执行体的退出码语义不变
+- `human_entry`: `/speckit.review`
 
 ## Wrap-up
 

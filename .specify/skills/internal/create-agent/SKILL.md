@@ -264,7 +264,7 @@ If the guide exists, read it and apply the agent-specific tool mappings, best pr
 If you encounter an agent-specific obstacle during execution (e.g., a tool call is unavailable, output format doesn't match expectations, a workaround was needed), generate a feedback document at:
 
 ```
-.specify/memory/feedback/create-agent-<agent-slug>-<YYYY-MM-DDTHH-MM-SS>.md
+.specify/feedback/create-agent-<agent-slug>-<YYYY-MM-DDTHH-MM-SS>.md
 ```
 
 The feedback document MUST contain:
@@ -292,6 +292,13 @@ Only generate feedback when a genuine agent-specific obstacle was encountered.
 ## Self-Improvement Integration
 
 Persistent Agent Templates and Instances are Execution Subjects; one live Agent Execution is evidence, not an editable subject. For every persistent agent, install a compact `## Self-Improvement Contract` that identifies own-run evidence, the editable layer, `improve-agent` as the improvement route, an independent behavior verifier, and a later comparison signal. Follow `.specify/shared/workflow/self-improvement-workflow.md` Create-Flow Integration; do not copy its stages. Execution configs attach evidence to their referenced Agent and do not become a second subject. This `create-agent` Skill is itself a Skill subject and routes its own qualified run evidence through `improve-skills`.
+
+## Programmatic Contract
+- `invocation`: 以显式路径加载 `.specify/skills/internal/create-agent/SKILL.md` 并遵照正文执行（不经人类聊天入口）
+- `inputs`: 调用方按本技能正文的入口参数提供任务输入
+- `outputs`: 本技能正文声明的产出（报告 / 制品 / 写集），不产生声明之外的输出
+- `failure`: fail-closed：无法解析输入、制品无效或路径越界时停在本层并返回可行动错误；可执行体的退出码语义不变
+- `human_entry`: `/speckit.agents`
 
 ## Wrap-up
 

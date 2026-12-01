@@ -139,6 +139,16 @@ MUST NOT merge or normalize configuration itself:
    (`.specify/shared/definitions/subagent-definitions.md` § The Concurrency Obligation), the
    reporting duty (`.specify/shared/guidelines/reporting-obligations.md`) and the re-anchoring anchor
    digest (`.specify/shared/definitions/re-anchoring-definitions.md`).
+   **Decision-backed dispatch (duties, owner by pointer)**: when this dispatch implements a
+   recorded decision, the payload MUST carry the `decision_block` (five fields) and a
+   decision-backed dispatch MUST be refused when the block is absent or incomplete
+   (FR-018); the return MUST carry the acknowledgement and the `implementation_receipt`
+   (four members), and an incomplete return MUST NOT be consumed or backfilled (FR-019);
+   a decision invalidated by new context MUST be routed to the fast-fail surface report at
+   the anomaly point, never silently re-decided (FR-020). The block fields, the
+   acknowledgement and the receipt forms are owned by
+   `.specify/shared/definitions/decision-definitions.md` § 传递与实施 and are referenced
+   here, never restated.
 4. **Collect (external only)** — after `dispatch.sh` returns, invoke
    `python3 .specify/scripts/python/exec-quant.py --action collect-dispatch --unit-id
    agent:<slug> --run-id <label> --snapshot <snapshot> --config-id <config_id>
@@ -154,6 +164,39 @@ kept — a stale attempt's late return MUST NOT be consumed as the current resul
 attributed per `.specify/skills/sdd-loop-driver/references/watch-model.md` § 11. No label
 generator, child list or registry is introduced: uniqueness is the per-run label, not a
 maintained inventory.
+
+**C4 native settlement obligation (owner by pointer)**: the settlement contract — values, per-value evidence, reactions and the closed violation kinds — is owned by `.specify/shared/definitions/superagent-definitions.md` § Termination; this block states only the native carrier's obligations and copies no value table.
+
+- **Attempt record before hand-off**: before a native background hand-off, write the attempt record into the existing dispatch log directory (`<label>.attempt`, E2 shape, carrier `c4-native`, with `attempt_id` / `parent_identity` / `started_at`, optional `wait_deadline_s`); no new storage root is created.
+- **Settlement on return**: settle the attempt when the return arrives by the five-element uplink — all five elements present → verify and settle; missing any element → `failed` (incomplete) and its conclusion MUST NOT be consumed; a host error settles `failed`.
+- **Wait deadline**: a declared wait deadline (`--wait-deadline`, or the attempt's `wait_deadline_s`) that has passed with no return and no live signal settles `silent-end`; before the deadline, or with a live signal, the attempt stays `running` and MUST NOT be settled `silent-end` early.
+- **Foreground-terminal branch**: when the host provides no background form, declare the dispatch foreground-terminal — the tool return is the termination event and no settlement edge is created.
+- **Virtual exclusion**: virtual dispatch is not background settlement (the parent is the executor, no orphan edge); its rule belongs to the settlement owner and `subagent-definitions.md` § Three Execution Modes — handed off by pointer, with no second mode table here.
+
+**Reaction obligations (反应义务, owner by pointer)**: the settlement owner
+(`.specify/shared/definitions/superagent-definitions.md` § Termination, § Reactions) owns the three
+reactions and the no-silent-repair list; this block states only what this skill's parent
+side owes.
+
+- **Settle before reporting**: before the outward completion report, settle every attempt
+  this dispatch opened (`python3 .specify/scripts/python/role-edge-check.py --action
+  settle`), and carry each attempt's settlement value with its evidence pointers in the
+  report. An attempt that could not be settled is listed and explicitly marked
+  「未结算」(unsettled) — never silently omitted and never counted as a success.
+- **Per-attempt reporting**: a failed, anomalous, silently-ended or detection-defect
+  (`unknown`) attempt is reported item by item; an aggregate success voice MUST NOT cover
+  it. A parent report that leaves an attempt unaccounted is incomplete and cannot claim
+  success.
+- **Retry is a new attempt**: a retry is a new attempt with a new label; the old attempt's
+  evidence is kept — never rewritten, never deleted — and its late return is never
+  consumed as the current result (the attempts rule of § The super↔sub Protocol).
+- **Retry precondition**: retrying a `silent-end` or `unknown` attempt requires a named
+  diagnosis or the user's ruling; it is never an ordinary re-dispatch by default.
+- **Stop**: stopping a live attempt records `running` + live evidence + the stop reason —
+  never `silent-end`.
+- **No silent repair**: never fabricate a terminal record, never backfill a missing return
+  element, never rewrite a `.status` line, report or evidence file, never delete evidence,
+  never consume a stale return.
 
 **Multi-child visibility（多子代可见性，仅既有载体）**: several children under one superagent
 are read from the existing carriers only — the external **artifact triplet** (liveness and
@@ -351,6 +394,13 @@ contradictions block save.
   `.specify/agents/{templates,instances}/` and made available to all officially supported
   tools on initialization via per-tool rendering into real files (e.g.
   `.qoder/agents/<slug>.agent.md` in Qoder format; instance wins on filename collision).
+
+## Programmatic Contract
+- `invocation`: 以显式路径加载 `.specify/skills/internal/run-agent/SKILL.md` 并遵照正文执行（不经人类聊天入口）
+- `inputs`: 见本技能 `## Input Contract`
+- `outputs`: 本技能正文声明的产出（报告 / 制品 / 写集），不产生声明之外的输出
+- `failure`: fail-closed：无法解析输入、制品无效或路径越界时停在本层并返回可行动错误；可执行体的退出码语义不变
+- `human_entry`: `/speckit.agents`
 
 ## Wrap-up
 

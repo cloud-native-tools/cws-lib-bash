@@ -18,7 +18,7 @@ classification: internal
 
 - 引擎:`.specify/scripts/python/evidence-utils.py`(镜像 `.specify/scripts/python/`)
 - 采集子集:`.specify/scripts/js/better-harness/`(镜像 `.specify/scripts/js/better-harness/`,溯源见其 `UPSTREAM.md`)
-- 证据存储:`.specify/memory/evidence/<run-id>/{findings.json,manifest.json,lanes/}`;索引不落盘,由运行目录**即读即建**(并发流程各写各的 `ev-*` 目录,不共享可写索引)
+- 证据存储:`.specify/evidence/<run-id>/{findings.json,manifest.json,lanes/}`;索引不落盘,由运行目录**即读即建**(并发流程各写各的 `ev-*` 目录,不共享可写索引)
 - 消费约定(供 improve-* 等引用,本技能不执行):`.specify/shared/workflow/evidence-step.md`
 
 ## Workflow
@@ -71,6 +71,13 @@ python3 .specify/scripts/python/evidence-utils.py --action collect \
 
 - Python 3.8+(引擎 stdlib-only,零第三方依赖)
 - Node.js ≥22.20.0(仅 session/project/assets 三泳道;缺失时该三泳道显式降级,runs/feedback 泳道仍可用)
+
+## Programmatic Contract
+- `invocation`: 以显式路径加载 `.specify/skills/internal/collect-evidence/SKILL.md` 并遵照正文执行（不经人类聊天入口）
+- `inputs`: 调用方按本技能正文的入口参数提供任务输入
+- `outputs`: 本技能正文声明的产出（报告 / 制品 / 写集），不产生声明之外的输出
+- `failure`: fail-closed：无法解析输入、制品无效或路径越界时停在本层并返回可行动错误；可执行体的退出码语义不变
+- `human_entry`: `none`（该机读面没有对应的人读入口）
 
 ## Wrap-up
 

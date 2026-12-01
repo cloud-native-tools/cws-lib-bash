@@ -1,7 +1,7 @@
 ---
 description: 将当前会话导出到用户命名的目录
 ---
-<!-- AUTO-GENERATED from templates/commands/session.md — do not edit; edit the source template, then run scripts/python/regen-command-copies.py -->
+<!-- AUTO-GENERATED from templates/commands/session.md — do not edit; edit the source template, then run scripts/python/regen-command-copies.py [classification=external] -->
 > **Concurrency obligation（执行义务，按指针抵达）**: this command is an execution body — consider concurrency first, default to it when the class and capability allow, and, when serial, name a reason code and record the `requested` / `effective` / `effective_reason` reading. Authored text: `.specify/shared/definitions/subagent-definitions.md` § The Concurrency Obligation; class table: `.specify/shared/declarations/facts/concurrency-class.yaml`; reason codes: `.specify/shared/declarations/facts/serial-reason.yaml`; reading fields: `.specify/shared/declarations/facts/effective-concurrency.yaml`. This template restates none of their rules.
 
 ## User Input
@@ -79,3 +79,8 @@ Unknown intent → report the capability list (only `export` today); do not gues
 **Before**: none — any active AI agent CLI session can be exported at any time.
 
 **After**: for team-run traceability, export dispatched-member sessions named by their dispatch label (`<team-slug>--<run-stamp>--<member-role>`) so `/speckit.team` run reports' mapping tables can reference the bundles.
+
+## Default Response
+- `no_args` (session-or-status-summary): 直接给出「将当前会话导出到用户命名的目录」的当前状态或最近结果摘要；没有记录时如实说明无可汇总内容，并给一个可执行的下一步；不打印 usage 矩阵。
+- `unclear_input` (one-clarifying-question): 只提出一个能区分意图的具体问题（对象或范围二选一），不猜测执行；回答后按本命令的常规入口继续。
+- `unattended` (honest-stop): 无人值守时如实说明缺少的输入与已完成范围后停止，不阻塞等待、不代为回答。

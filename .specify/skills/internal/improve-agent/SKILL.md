@@ -140,7 +140,7 @@ If the guide exists, read it and apply the agent-specific tool mappings, best pr
 If you encounter an agent-specific obstacle during execution (e.g., a tool call is unavailable, output format doesn't match expectations, a workaround was needed), generate a feedback document at:
 
 ```
-.specify/memory/feedback/improve-agent-<agent-slug>-<YYYY-MM-DDTHH-MM-SS>.md
+.specify/feedback/improve-agent-<agent-slug>-<YYYY-MM-DDTHH-MM-SS>.md
 ```
 
 The feedback document MUST contain:
@@ -168,6 +168,13 @@ Only generate feedback when a genuine agent-specific obstacle was encountered.
 ## Self-Improvement Routing
 
 Start every run with SI-0 from `.specify/shared/workflow/self-improvement-workflow.md`. This skill is an Assisted Improvement executor by default. If the target Agent supplied the initiating signal from its own completed execution, preserve origin=`self` while this skill acts as the delegated improver. Reuse the existing evidence step as SI-2, write the Step-E intervention ledger after edits, and report outcome pending until a later comparable Agent Execution. This `improve-agent` Skill’s own run evidence targets `improve-skills`, not the Agent currently being improved.
+
+## Programmatic Contract
+- `invocation`: 以显式路径加载 `.specify/skills/internal/improve-agent/SKILL.md` 并遵照正文执行（不经人类聊天入口）
+- `inputs`: 见本技能 `## Input Contract`
+- `outputs`: 本技能正文声明的产出（报告 / 制品 / 写集），不产生声明之外的输出
+- `failure`: fail-closed：无法解析输入、制品无效或路径越界时停在本层并返回可行动错误；可执行体的退出码语义不变
+- `human_entry`: `/speckit.agents`
 
 ## Wrap-up
 

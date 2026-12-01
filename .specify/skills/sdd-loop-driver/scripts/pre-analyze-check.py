@@ -80,6 +80,14 @@ HISTORICAL_LINE = re.compile(
 COUNT_SKIP_LINE = re.compile(
     r"(?i)\bgiven\b|\bwhen\b|\bthen\b|fixture|夹具|示例|例如|举例|e\.g\.|"
     r"interval|区间|范围|threshold|ceiling|上限|下限|端点")
+# F18 residual (2026-11-24): a GATE row quotes a shell count command and a DoD row
+# states a completion condition. Neither is a claim about how many tasks the feature
+# defines, so a number next to `任务行` / `tasks` there is not a count claim. Only the
+# row-start marker is skipped: a task row or prose line that merely mentions a GATE
+# id keeps its claim.
+GATE_DOD_ROW = re.compile(
+    r"^\s*(?:[-*+]\s+)?(?:\[[ xX>~]\]\s+)?(?:\*\*)?(?:GATE|DoD)-\d+",
+    re.IGNORECASE)
 
 BACKTICK = re.compile(r"`([^`\n]+)`")
 PATH_TOKEN = re.compile(r"^[A-Za-z0-9._-]+(?:/[A-Za-z0-9._-]+)+/?$")
@@ -519,7 +527,8 @@ def check_counts(files, fr, sc, tasks, findings, spec_dir):
     for path in files:
         rel = os.path.relpath(path, spec_dir)
         for number, line in live_lines(read_file(path)):
-            if HISTORICAL_LINE.search(line) or COUNT_SKIP_LINE.search(line):
+            if (HISTORICAL_LINE.search(line) or COUNT_SKIP_LINE.search(line)
+                    or GATE_DOD_ROW.match(line)):
                 continue
             for kind, pattern in COUNT_CLAIMS:
                 expected = actual[kind]
@@ -1079,7 +1088,7 @@ def resolve_claimed_status(spec_dir, repo):
         if status is not None:
             return status
     if repo:
-        repo_registry = os.path.join(repo, ".specify", "memory", "features.md")
+        repo_registry = os.path.join(repo, ".specify", "features.md")
         if os.path.isfile(repo_registry):
             status = registry_status(repo_registry, key)
             if status is not None:
@@ -1226,6 +1235,32 @@ def apply_waivers(findings, waivers):
     return waived
 
 
+def resolve_repo_root(spec_dir, requested):
+    """The repo root a declared-path check resolves against.
+
+    An explicit ``--repo`` always wins. Without it, derive the root from the nearest
+    ancestor carrying a ``.specify/`` child: the standard spec tree is
+    ``<repo>/.specify/specs/<NNN-slug>/``, so its repo root is unambiguous. Deriving it
+    here closes the old false green where an omitted ``--repo`` silently disabled every
+    path check. Pure Python: this gate makes no subprocess call outside the opt-in
+    ``--triple-structure`` delegation.
+    """
+    if requested:
+        return os.path.abspath(requested)
+    current = os.path.abspath(spec_dir)
+    while True:
+        if os.path.isdir(os.path.join(current, ".specify")):
+            return current
+        parent = os.path.dirname(current)
+        if parent == current:
+            break
+        current = parent
+    sys.stderr.write(
+        "pre-analyze-check: warning: repo root not resolved (no .specify ancestor); "
+        "declared-path checks are skipped; pass --repo to judge them\n")
+    return ""
+
+
 def run(args):
     spec_dir = os.path.abspath(args.spec_dir)
     if not os.path.isdir(spec_dir):
@@ -1234,7 +1269,7 @@ def run(args):
     for name in stage_inputs:
         if not os.path.isfile(os.path.join(spec_dir, name)):
             raise InputError("%s stage requires %s" % (args.stage, name))
-    repo = os.path.abspath(args.repo) if args.repo else ""
+    repo = resolve_repo_root(spec_dir, args.repo)
 
     files = formal_files(spec_dir)
     fr, sc, tasks, clauses, duplicates = definitions(files, spec_dir)
@@ -1304,7 +1339,8 @@ def main(argv=None):
     parser.add_argument("--spec-dir", required=True)
     parser.add_argument("--stage", choices=tuple(STAGES), default="tasks")
     parser.add_argument("--repo", default="",
-                        help="repo root for declared-path existence checks")
+                        help="repo root for declared-path existence checks; defaults to the "
+                             "nearest ancestor .specify directory's parent")
     parser.add_argument("--strict", action="store_true",
                         help="treat missing-path advisories as blocking")
     parser.add_argument("--waive", action="append", default=[],

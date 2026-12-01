@@ -82,8 +82,20 @@ When authoring the new Skill, follow the canonical `${SKILL_HOME}` / `${SKILL_WO
 ---
 name: <name>
 description: <capability + trigger keywords>
+classification: <external|internal>
 ---
 ```
+
+- `classification` is **required** and closed: `external` (human-facing — a person addresses
+  the Skill in natural language and its default response is human-readable) or `internal`
+  (machine-facing — it is reached through its programmatic contract and is never a human
+  entry). The values' meaning, the closed vocabulary and the equivalence are owned by
+  `.specify/shared/definitions/surface-interface-definitions.md` (runtime path
+  `.specify/shared/definitions/surface-interface-definitions.md`); reference it, do not
+  restate it. A Skill whose `classification` is missing or invalid is **non-conformant**
+  and MUST fail validation — the read-only checker
+  `.specify/scripts/python/surface-interface-check.py` names it as a `missing-classification` or
+  `invalid-classification` finding.
 
 Optional frontmatter (on demand):
 - `argument-hint`
@@ -242,6 +254,11 @@ Skill behavior in the `/` menu is controlled by frontmatter:
 A created Skill is an Execution Subject. Before validation, add a compact `## Self-Improvement Contract` immediately before `## Feedback`; it MUST identify the canonical Skill directory, own-run observation sources, `improve-skills` as the mutation route, validation/pressure-test route, later comparison signal, and escalation boundary. Follow the framework's Create-Flow Integration (`.specify/shared/workflow/self-improvement-workflow.md` and `.specify/shared/guidelines/self-improvement.md`, when present; standalone deployments keep an equivalent embedded contract); do not copy their workflow or evidence-state definitions into the generated Skill. The current creation run establishes capability only—it is not evidence that the new Skill has improved.
 
 This `create-skills` Skill is itself an Execution Subject: its own qualified run evidence routes through `improve-skills`, with the same canonical-owner and outcome-pending rules.
+
+## Default Response
+- `no_args` (session-or-status-summary): 以自然语言给出「This skill can create new Spec Kit Skills from user input or conversation history.」的当前状态或可执行结果摘要；没有可汇总内容时如实说明；不打印 usage 矩阵。
+- `unclear_input` (one-clarifying-question): 只提出一个能区分意图的具体问题（目标或范围二选一），不猜测执行；回答后按本技能声明的入口继续。
+- `unattended` (honest-stop): 无人值守时如实说明缺少的输入与已完成范围后停止，不阻塞等待、不代为回答。
 
 ## Wrap-up
 

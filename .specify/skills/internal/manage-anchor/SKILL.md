@@ -225,3 +225,10 @@ pre-step (`.specify/glossary.md`, protocol `.specify/shared/workflow/glossary.md
 named refusal of Goal-only surfaces, the `## Wrap-up` lifecycle, and handoffs (team binding
 via `/speckit.team`) stay in the command template — they are command lifecycle, not anchor
 operations.
+
+## Programmatic Contract
+- `invocation`: 以显式路径加载 `.specify/skills/internal/manage-anchor/SKILL.md` 并遵照正文执行（不经人类聊天入口）
+- `inputs`: 见本技能 `## Input Contract`
+- `outputs`: 本技能正文声明的产出（报告 / 制品 / 写集），不产生声明之外的输出
+- `failure`: fail-closed：无法解析输入、制品无效或路径越界时停在本层并返回可行动错误；可执行体的退出码语义不变
+- `human_entry`: `/speckit.anchor`

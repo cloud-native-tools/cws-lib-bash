@@ -220,7 +220,7 @@
   anchor: .specify/skills/internal/manage-constitution/SKILL.md#Goal
 #
 # .specify/skills/internal/manage-feedback/SKILL.md — (b) the deliverable is feedback entries in
-# `.specify/memory/feedback/`
+# `.specify/feedback/`
 # carrier: .specify/scripts/python/feedback-utils.py
 - unit: .specify/skills/internal/manage-feedback/SKILL.md
   carrier: .specify/scripts/python/feedback-utils.py

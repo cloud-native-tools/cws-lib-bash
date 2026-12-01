@@ -436,6 +436,30 @@ stable discriminator between human and AI changes. Collapsing both flows into on
 burdens humans with reviewing machine output they did not write or lets AI-generated changes
 bypass review entirely; matching the review to the author keeps both flows accountable.
 
+### XXIII. Surface Interface Classification (表面接口分类)
+Every command and every skill is a surface with exactly one facing, and the facing decides the
+supported default experience:
+- A human-facing surface (`external`) is reached by a person expressing intent in natural
+  language; its default response is a human-readable answer — a summary, a status or one
+  concrete clarifying question — and MUST NOT be a program syntax manual.
+- A machine-facing surface (`internal`) is reached through a declared programmatic contract
+  (invocation, inputs, outputs, failure) and MUST NOT be registered as a human entry.
+- Every surface MUST declare its classification; the declaration is read from its marker and
+  MUST NOT be inferred from executor type, model, prompt wording, author or self-description.
+- The principle, the closed vocabulary, the human response contract and the programmatic
+  contract MUST have exactly one owner document,
+  `shared/definitions/surface-interface-definitions.md`, and MUST be referenced, not restated;
+  the marker's key and grammar stay owned by
+  `shared/definitions/script-interface-definitions.md`.
+- Enforcement is the read-only checker `scripts/python/surface-interface-check.py`; a defect is
+  named, never silently repaired.
+- This principle adds an interface obligation, not machinery: it MUST NOT justify a new
+  dispatch channel, a network surface or a second classification data file.
+
+Rationale: the surface's consumer decides its default shape. Mixing the two — answering a
+person with a flag matrix, or feeding a machine prose — makes both paths unusable; one
+declared facing keeps the human path valuable and the machine path decidable.
+
 ## [SECTION_2_NAME]
 <!-- Example: Additional Constraints, Security Requirements, Performance Standards, etc. -->
 

@@ -1,4 +1,4 @@
-<!-- AUTO-GENERATED from templates/commands/team.md — do not edit; edit the source template, then run scripts/python/regen-command-copies.py -->
+<!-- AUTO-GENERATED from templates/commands/team.md — do not edit; edit the source template, then run scripts/python/regen-command-copies.py [classification=external] -->
 > **Concurrency obligation（执行义务，按指针抵达）**: this command is an execution body — consider concurrency first, default to it when the class and capability allow, and, when serial, name a reason code and record the `requested` / `effective` / `effective_reason` reading. Authored text: `.specify/shared/definitions/subagent-definitions.md` § The Concurrency Obligation; class table: `.specify/shared/declarations/facts/concurrency-class.yaml`; reason codes: `.specify/shared/declarations/facts/serial-reason.yaml`; reading fields: `.specify/shared/declarations/facts/effective-concurrency.yaml`. This template restates none of their rules.
 
 ## User Input
@@ -38,6 +38,8 @@ What a **team** is — the **goal** (north star, not a task list; concrete, veri
 6. **Empty arguments** → execute **Default Behavior (No Arguments)** below.
 7. **Non-empty but ambiguous / unsupported** → report capabilities and request the missing intent (see "Ambiguous or Unsupported Intent" below).
 8. **modify / run / view targeting a team that does not exist** under `.specify/teams/` → report **"team not found"** and offer to `create` it; view additionally lists the available slugs (bounded, omissions counted) through its skill.
+
+**Settlement pointer**: every team run settles each dispatched seat per `.specify/shared/definitions/superagent-definitions.md` § Termination; the run report's `end_state` / `evidence` columns are owned by the create-team report contract (`.specify/skills/internal/create-team/SKILL.md` § Report). This template carries no settlement table of its own.
 
 ### Default Behavior (No Arguments)
 
@@ -114,3 +116,8 @@ Canonical store: the team **directory** `.specify/teams/<slug>/` — definition 
 **Before**: Optional `/speckit.agents` to author or refine the single agents that will become team members.
 
 **After**: Run `/speckit.instructions` to sync discoverability of newly created teams and team skills.
+
+## Default Response
+- `no_args` (session-or-status-summary): 直接给出「团队操作统一入口（四模式 create / modify / run / view）：按意图路由创建、修改、运行或只读查看代理团队」的当前状态或最近结果摘要；没有记录时如实说明无可汇总内容，并给一个可执行的下一步；不打印 usage 矩阵。
+- `unclear_input` (one-clarifying-question): 只提出一个能区分意图的具体问题（对象或范围二选一），不猜测执行；回答后按本命令的常规入口继续。
+- `unattended` (honest-stop): 无人值守时如实说明缺少的输入与已完成范围后停止，不阻塞等待、不代为回答。

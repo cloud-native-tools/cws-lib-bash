@@ -45,6 +45,12 @@ template keeps entry + delegation only.
 - **Evidence-backed**: Every finding cites a specific quoted excerpt. Drop unsupported
   findings.
 - **Process scope only**: Don't judge feature business content.
+- **Decision behavior rules (owner by pointer)**: the seven decision-governance behavior
+  rules B-01, B-02, B-03, B-04, B-05, B-06 and B-07 are product-side; their `/speckit.review` carrier is the artifact
+  segment, and this process review judges the process that produced them, never their
+  content. The statements, the per-rule surfaces and the machine/behavior boundary are
+  owned by `.specify/shared/definitions/decision-definitions.md` § 强制边界 — reached by pointer,
+  never restated, never claimed as machine-covered.
 
 ## Severity Vocabulary
 
@@ -207,6 +213,13 @@ category), top 3 recommendations.
 - **Remediation is not this skill.** It produces findings and recommendations; applying
   improvements to .specify/templates/commands/scripts, or iterating requirements/plan, is a
   follow-up the maintainer or a later run performs.
+
+## Programmatic Contract
+- `invocation`: 以显式路径加载 `.specify/skills/internal/review-sdd-process/SKILL.md` 并遵照正文执行（不经人类聊天入口）
+- `inputs`: 见本技能 `## Input Contract`
+- `outputs`: 本技能正文声明的产出（报告 / 制品 / 写集），不产生声明之外的输出
+- `failure`: fail-closed：无法解析输入、制品无效或路径越界时停在本层并返回可行动错误；可执行体的退出码语义不变
+- `human_entry`: `/speckit.review`
 
 ## Wrap-up
 

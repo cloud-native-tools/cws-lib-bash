@@ -95,7 +95,7 @@ current state), and partial update is directed convergence.
 - **Scope zones**: `.specify/workflow/git.md` is owned by the `git-utils` skill (scope A) —
   observed but never converged here. No managed registry ranges exist in the current template:
   skills and tools are discovered via their directories (`.specify/skills/`,
-  `.specify/memory/tools/`), not registered.
+  `.specify/tools/`), not registered.
 
 When `$ARGUMENTS` is empty (full reconcile):
 
@@ -340,7 +340,7 @@ empty-of-user-content, so its sections are simply filled in.
     table is real data and MUST NOT be lost), then replace the section with the template's
     pointer paragraph.
   - Replace the registry tables with the template's `## Skills & Tools` pointer section. The
-    rows are re-derivable from `.specify/skills/` and `.specify/memory/tools/` directories, so
+    rows are re-derivable from `.specify/skills/` and `.specify/tools/` directories, so
     dropping them loses nothing; note the removal in the residual report.
   - Never delete hand-authored rows that clearly differ from machine-generated shape (e.g. a
     user-written note under `### Tools`); move such content into the owning section or report
@@ -423,6 +423,13 @@ workflow hands it:
   docs-tree governance remains `/speckit.docs` territory.
 - Backup pruning is never executed here — Actions 3 and 7 only name the prunable set; removal
   is the user's call (Archive-not-delete).
+
+## Programmatic Contract
+- `invocation`: 以显式路径加载 `.specify/skills/internal/manage-instructions/SKILL.md` 并遵照正文执行（不经人类聊天入口）
+- `inputs`: 见本技能 `## Input Contract`
+- `outputs`: 本技能正文声明的产出（报告 / 制品 / 写集），不产生声明之外的输出
+- `failure`: fail-closed：无法解析输入、制品无效或路径越界时停在本层并返回可行动错误；可执行体的退出码语义不变
+- `human_entry`: `/speckit.instructions`
 
 ## Wrap-up
 

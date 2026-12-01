@@ -124,7 +124,7 @@ If you identified your agent in Step 1, check if a guide exists at `${SKILL_HOME
 
 ### Step 3: Capture Execution Feedback
 
-On a genuine agent-specific obstacle (tool call unavailable, unexpected output format, workaround needed), in a Spec Kit project write a feedback document to `.specify/memory/feedback/improve-skills-<agent-slug>-<YYYY-MM-DDTHH-MM-SS>.md` (standalone deployments instead report the obstacle in the run report) carrying fields `**Source**: improve-skills`, `**Agent**`, `**Timestamp**` (ISO-8601), `**Outcome**` (`success-with-workaround | partial-failure | full-failure`) and sections `## Obstacle` / `## Workaround Applied` / `## Suggested Improvement`. Only generate feedback for a genuine obstacle.
+On a genuine agent-specific obstacle (tool call unavailable, unexpected output format, workaround needed), in a Spec Kit project write a feedback document to `.specify/feedback/improve-skills-<agent-slug>-<YYYY-MM-DDTHH-MM-SS>.md` (standalone deployments instead report the obstacle in the run report) carrying fields `**Source**: improve-skills`, `**Agent**`, `**Timestamp**` (ISO-8601), `**Outcome**` (`success-with-workaround | partial-failure | full-failure`) and sections `## Obstacle` / `## Workaround Applied` / `## Suggested Improvement`. Only generate feedback for a genuine obstacle.
 
 ## Resources
 
@@ -152,6 +152,11 @@ Objective conditions for finishing a loop. Each is checkable, not a matter of ju
 ## Self-Improvement Routing
 
 When the shared self-improvement workflow is present (`.specify/shared/workflow/self-improvement-workflow.md`; Spec Kit deployments), start every run with SI-0 from it; standalone runs skip SI routing and keep the equivalent contract semantics embedded. This skill is an Assisted Improvement executor by default; when the target Skill’s own completed run produced the initiating signal, preserve origin=`self` and use this Skill as the delegated improver. Workflow step 3 is SI-2, step 8 performs SI-6/SI-7, and a later comparable run performs SI-8. Report the current intervention as outcome pending; never call it “improved” before comparison. When improving `improve-skills` itself, keep the target and improver roles explicit and use a separate verifier execution for behavior-changing edits.
+
+## Default Response
+- `no_args` (session-or-status-summary): 以自然语言给出「This skill continuously improves one local Skill from a user-provided Skill description」的当前状态或可执行结果摘要；没有可汇总内容时如实说明；不打印 usage 矩阵。
+- `unclear_input` (one-clarifying-question): 只提出一个能区分意图的具体问题（目标或范围二选一），不猜测执行；回答后按本技能声明的入口继续。
+- `unattended` (honest-stop): 无人值守时如实说明缺少的输入与已完成范围后停止，不阻塞等待、不代为回答。
 
 ## Wrap-up
 

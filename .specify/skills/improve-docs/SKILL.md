@@ -115,7 +115,7 @@ The report also **carries the diagram reading** it verified above: the verdict a
 - **Never delete content as an improvement.** Superseded prose is corrected or annotated; removal at file scope goes through `create-docs` (archive-not-delete).
 - **Never assert what you did not verify.** An unverifiable claim is either dropped with a note or marked as needing confirmation — do not launder a guess into documentation.
 - **Never edit a generated file or a mirror.** Files carrying an `AUTO-GENERATED` header, `.specify/**` mirrors, and per-tool command copies are outputs: fix the canonical source, then run `python3 .specify/scripts/python/sync-mirrors.py --write`.
-- **Never touch non-document managed state as documentation.** `docs/.speckit/target-structure.md` is a **cross-run non-document contract**: read only when context requires it and **never edit** it. `docs/.speckit/plans/` and `docs/.speckit/audit/` are run artifacts; a legacy pre-migration `docs/git-workflow.md` is machine-maintained branch state (current state lives at `.specify/workflow/git.md`, outside the docs space); `.specify/memory/**` is machine-managed data; `docs/public/` is generated presentation output.
+- **Never touch non-document managed state as documentation.** `docs/.speckit/target-structure.md` is a **cross-run non-document contract**: read only when context requires it and **never edit** it. `docs/.speckit/plans/` and `docs/.speckit/audit/` are run artifacts; a legacy pre-migration `docs/git-workflow.md` is machine-maintained branch state (current state lives at `.specify/workflow/git.md`, outside the docs space); `.specify/**` runtime stores are machine-managed data; `docs/public/` is generated presentation output.
 - **Never restyle without a finding.** Cosmetic churn on an unfaulted document is a violation of the anti-churn discipline, not an improvement.
 - **The diagram arrives by reference, never by copy.** The drawing capability is reached at `skills/external/draw-diagram` and its routing criteria, semantic model and delivery contract stay there — this skill names the path and quotes none of its rows. That also settles where the obligation's body lives: it is `create-docs`'s, written once in its desired-state baseline, and the Diagram-sync row above says only what THIS flow does about it. What follows from both: the improve flow opens no second rendering path, and updating a diagram never carries a move, a rename or an archive with it — those remain `create-docs`'s, per the boundary above.
 - **The three face names a content change can produce are named here too** — `orphan-rendered`, `orphan-source`, `source-newer-than-render` — because a rename or a re-render is exactly what produces them, and a report that says "the diagram is wrong" cannot be acted on. What each one means and the order they are decided in live in the sibling skill's shipped reference, `.specify/skills/create-docs/references/diagram-obligation.md` § 4, § 6 and § 7, which is the single registry for them; this skill names the faces and does not restate that sequence.
@@ -146,6 +146,11 @@ The report also **carries the diagram reading** it verified above: the verdict a
 ## Self-Improvement Alignment
 
 The document being edited is not an Execution Subject by default, so this flow is Assisted Improvement of a Harness asset, even when the document reports its own validation results. Do not install self-modifying behavior in the document. This `improve-docs` Skill is itself an Execution Subject: qualified evidence from its own completed runs may enter `.specify/shared/workflow/self-improvement-workflow.md` and route to `improve-skills`.
+
+## Default Response
+- `no_args` (session-or-status-summary): 以自然语言给出「This skill can improve an existing document in the project documentation space — correct i」的当前状态或可执行结果摘要；没有可汇总内容时如实说明；不打印 usage 矩阵。
+- `unclear_input` (one-clarifying-question): 只提出一个能区分意图的具体问题（目标或范围二选一），不猜测执行；回答后按本技能声明的入口继续。
+- `unattended` (honest-stop): 无人值守时如实说明缺少的输入与已完成范围后停止，不阻塞等待、不代为回答。
 
 ## Wrap-up
 

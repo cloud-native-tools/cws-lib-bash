@@ -35,6 +35,7 @@ skill_id: "<SKILL:.specify/skills/internal/view-team/SKILL.md>"
 把程序的输出**原样**呈现（单团队六组 / 概览 / 错误渲染皆同）：
 
 - **重发规则（re-emission）**：程序 stdout MUST 作为**本会话自己的消息**逐字重发；**工具结果不算呈现**（宿主可能折叠长输出，用户看不到）。MUST NOT 以「已在上方」「见工具输出」「已逐字呈现」代替正文；先发完整输出块，再发降级说明（exit 5 等），说明 MUST NOT 替代、删减或重排六组信息。stdout 是正文；stderr 与错误导航在正文之外。
+- **增补而非替换**：降级语义带来的新状态行（残留/辅助产物行、`不可比对（not comparable）`、`按声明 pattern 不适用`、`goal 需归一为 anchor_slug` 与尾部 `降级（degraded）` 块等，词汇表 owner：`.specify/specs/108-team-view-degradation/contracts/view-labels.contract.md`）MUST 以增补方式出现——既有六组标题与既有行全部保留，MUST NOT 删除、重排或合并；重发规则本身不因新增状态而改变。
 - MUST NOT 删除、重排或合并任何一组；
 - MUST NOT 把缺失态标签（`缺失` / `为空` / `不可读` / `未记录`）替换成 `0`、占位符或推断值；
 - 至多追加一行框定语，说明模式（single / overview）与 as-of 指针。
@@ -47,7 +48,7 @@ skill_id: "<SKILL:.specify/skills/internal/view-team/SKILL.md>"
 | `2` | 说明输入错误（未声明选项 / 非法 `--scope` / 多余位置参数）并给出接受形态 `view [team-slug]`；不执行任何模式 |
 | `3` | 呈现 `team not found`、可用 slug 有界清单（超过 20 条给省略计数）与 `/speckit.team create` 建议 |
 | `4` | 呈现 `定义损坏` 与精确路径，并明确声明「这不是 team not found」；不执行任何模式 |
-| `5` | 呈现输出并附降级说明（哪一组因引擎读失败而 `不可读`、原因是什么）；不重试、不编造数据 |
+| `5` | 呈现完整输出并附降级说明：exit 5 = 渲染已产出，但必需事实组不可读或最新运行不可确定；逐条点名当前活动的降级原因（闭集：`engine-degraded` / `report-recognition-uncertain`），并说明该组因何 `不可读` 或最新为何不可确定；原因集与退出码映射的 owner 是 `.specify/specs/108-team-view-degradation/contracts/team-view-program.contract.md`（C-104），本表只引用不复述；不重试、不编造数据 |
 
 ## Constraints（不变量）
 
@@ -56,6 +57,13 @@ skill_id: "<SKILL:.specify/skills/internal/view-team/SKILL.md>"
 - **不加第二格式、不加第二存储**：没有用户可读的机读格式、没有缓存 / 快照 / 索引 / 注册表 / 第二团队存储。
 - **措辞义务**：标识符（slug、pattern、lifecycle 取值、路径、模式名）保留规范形态；解释用中文；每条错误点名 slug 或路径，并给出下一条命令。
 - **边界**：本技能不承载 create / modify / run 语义（分属 `create-team` / `improve-team` / `run-team`），不服务单代理撰写（那是 `/speckit.agents`），也不成为单代理操作入口。
+
+## Programmatic Contract
+- `invocation`: 以显式路径加载 `.specify/skills/internal/view-team/SKILL.md` 并遵照正文执行（不经人类聊天入口）
+- `inputs`: 见本技能 `## Input Contract`
+- `outputs`: 本技能正文声明的产出（报告 / 制品 / 写集），不产生声明之外的输出
+- `failure`: fail-closed：无法解析输入、制品无效或路径越界时停在本层并返回可行动错误；可执行体的退出码语义不变
+- `human_entry`: `/speckit.team`
 
 ## Wrap-up
 

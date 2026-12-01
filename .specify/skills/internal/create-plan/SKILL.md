@@ -72,7 +72,7 @@ Load the IMPL_PLAN template (already copied).
 
 - Check if `SPECS_DIR/research.md` exists. If so, read it.
 - **Crucial**: also read and analyze the project's **existing documentation**
-  (`README.md`, `docs/`) and **feature memory** (`.specify/memory/`) to ensure the plan
+  (`README.md`, `docs/`) and the **memory tiers** (`.specify/session/`, `.specify/knowledge/`) to ensure the plan
   aligns with the system's architecture and evolution.
 
 ### Step 4 — Implement plan workflow
@@ -322,6 +322,13 @@ After generating all Phase 1 artifacts (especially contract documents under
   their text here.
 - **Status ceiling**: this skill advances a feature at most to `Planned`; the
   `Implemented` transition belongs to `/speckit.implement` (see Feature Integration).
+
+## Programmatic Contract
+- `invocation`: 以显式路径加载 `.specify/skills/internal/create-plan/SKILL.md` 并遵照正文执行（不经人类聊天入口）
+- `inputs`: 见本技能 `## Input Contract`
+- `outputs`: 本技能正文声明的产出（报告 / 制品 / 写集），不产生声明之外的输出
+- `failure`: fail-closed：无法解析输入、制品无效或路径越界时停在本层并返回可行动错误；可执行体的退出码语义不变
+- `human_entry`: `/speckit.plan`
 
 ## Wrap-up
 

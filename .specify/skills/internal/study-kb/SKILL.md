@@ -33,8 +33,8 @@ classification: internal
 | 知识域 | 路径 | 性质 | 检索方式 |
 |--------|------|------|----------|
 | 主题知识 | `.specify/history/`(`README.md` 索引 + `00-…` 跨域教训 + 分主题文件) | 蒸馏后的历史知识 | 主题索引 → 定向读取 |
-| 长期记忆 | `.specify/memory/knowledge/` | 沉淀的项目知识 | `python3 .specify/scripts/python/memory-utils.py --action recall --query "<q>" --format json` |
-| 会话记忆 | `.specify/memory/session/` | 短期、按日期 | 同上引擎(含该 scope)或定向读取 |
+| 长期记忆 | `.specify/knowledge/` | 沉淀的项目知识 | `python3 .specify/scripts/python/memory-utils.py --action recall --query "<q>" --format json` |
+| 会话记忆 | `.specify/session/` | 短期、按日期 | 同上引擎(含该 scope)或定向读取 |
 | 开发文档 | `docs/` | 现役文档 | 文档树 → 定向读取 |
 | 特性注册表 | `.specify/features.md` + `.specify/features/` | 现役状态 | 逐行/逐文件读取 |
 | 规格制品 | `.specify/specs/**`(requirements/plan/tasks/research/test-evidence) | 现役+历史交错 | 定向读取 |
@@ -101,6 +101,13 @@ classification: internal
 - Validation route: 纪律类修订按 create-skills 压力测试法 RED-GREEN;知识域清单变更需同步本表与 Step 2
 - Comparison signal: 同类问题的"遗漏域数 ↓、历史误报现役数 ↓、二次追问次数 ↓"
 - Escalation boundary: 引擎缺陷(memory-utils recall 失效等)记为 `skill:study-kb` 反馈条目并点名引擎,不修改本技能的判据
+
+## Programmatic Contract
+- `invocation`: 以显式路径加载 `.specify/skills/internal/study-kb/SKILL.md` 并遵照正文执行（不经人类聊天入口）
+- `inputs`: 调用方按本技能正文的入口参数提供任务输入
+- `outputs`: 本技能正文声明的产出（报告 / 制品 / 写集），不产生声明之外的输出
+- `failure`: fail-closed：无法解析输入、制品无效或路径越界时停在本层并返回可行动错误；可执行体的退出码语义不变
+- `human_entry`: `/speckit.research`
 
 ## Wrap-up
 

@@ -38,12 +38,12 @@ H3 STRENGTHEN 按依赖次序、按需：
              /speckit.history → /speckit.docs 深化 → /speckit.research
              → /speckit.feature 生成
 H4 VERIFY    五族前置检查（本地仅④⑤）+ 双矩阵复扫 + 符号链接 + hook health
-H5 REPORT    候选工作清单 + 运行报告（归档到 .specify/memory/housekeeping/）
+H5 REPORT    候选工作清单 + 运行报告（归档到 .specify/housekeeping/）
 ```
 
 ### H0 — Entry
 
-- **目标项目**：遵循共享契约 `.specify/shared/workflow/target-resolution.md`。**本 skill 强依赖 `.specify/`**：显式目标优先；未给 → 从会话 cwd **向上搜索**最近的合法 `.specify/` 根（显式本地路径则从其向上搜索）；项目根必须包含 `.specify/`（至少含 `.specify/memory/`、`.specify/scripts/`、`.specify/templates/` 之一）；解析为绝对路径；**拒绝 basename 为 `.specify` 的根**；目标是框架源仓且未显式指定时先警告。**找不到 `.specify/` → 拒绝执行**，提示运行 `sdd-project-setup`（install）或 `specify init <project-dir>`，可按需 handoff setup。远端先跑 execution-side target-root probe。
+- **目标项目**：遵循共享契约 `.specify/shared/workflow/target-resolution.md`。**本 skill 强依赖 `.specify/`**：显式目标优先；未给 → 从会话 cwd **向上搜索**最近的合法 `.specify/` 根（显式本地路径则从其向上搜索）；项目根必须包含 `.specify/`（至少含 `memory/`、`.specify/scripts/`、`.specify/templates/` 之一）；解析为绝对路径；**拒绝 basename 为 `.specify` 的根**；目标是框架源仓且未显式指定时先警告。**找不到 `.specify/` → 拒绝执行**，提示运行 `sdd-project-setup`（install）或 `specify init <project-dir>`，可按需 handoff setup。远端先跑 execution-side target-root probe。
 - **模式**：未给 → `check`（不执行不可逆清理，但自动执行可逆修复、git 干净前提下的重复编号重排与 docs 死链修复）；用户明确要求清理 → `cleanup`（在 check 基础上再执行破坏性回收，仍由 sanitize 既有单批确认保护）。
 - **命令面**：不假设目标项目的 `/speckit.*` 副本存在；H2 前探测命令副本，缺失时按 `.specify/skills/internal/<name>/SKILL.md` 直接加载 owner 技能，不假设 slash 命令可用。
 - 目标项目必须已有 `.specify/` 与 constitution；缺失 → 停止并 handoff `sdd-project-setup`（bootstrap 是 setup 的职责）。
@@ -99,9 +99,9 @@ constitution 缺失不在本步 bootstrap；交回 `sdd-project-setup`。
 产出两件东西：
 
 1. **候选工作清单**（建议而非强制）：未完成 feature、大规模反馈改进、SPECKIT TODO 事项。它是本 skill 的**唯一候选清单所有者**；setup 不再产出 `sdd-candidates-*.yaml`。
-2. **运行报告**：归档到目标项目的 `.specify/memory/housekeeping/<UTC-ts>-<mode>.yaml`（一次运行一个文件；远端拓扑在目标侧写入）。字段、`check|cleanup` 的可空字段与 `sanitize_retention` 计数口径见 `./references/maintenance-recipes.md` § H5；本文件不复写 schema。
+2. **运行报告**：归档到目标项目的 `.specify/housekeeping/<UTC-ts>-<mode>.yaml`（一次运行一个文件；远端拓扑在目标侧写入）。字段、`check|cleanup` 的可空字段与 `sanitize_retention` 计数口径见 `./references/maintenance-recipes.md` § H5；本文件不复写 schema。
 
-不在目标项目创建 ad-hoc 目录；不借用 `.specify/state/`；运行报告只落 `.specify/memory/housekeeping/`。
+不在目标项目创建 ad-hoc 目录；不借用 `.specify/state/`；运行报告只落 `.specify/housekeeping/`。
 
 ## Hard Requirements
 
@@ -162,6 +162,11 @@ constitution 缺失不在本步 bootstrap；交回 `sdd-project-setup`。
 ## Self-Improvement Contract
 
 This skill is an Execution Subject. Own-run observations (execution friction, missed gaps, wrong target resolution, duplicated owner logic) route through `improve-skills` against the canonical runtime directory `.specify/skills/sdd-house-keeping/` (framework source: `.specify/skills/sdd-house-keeping/`); the mutation route is `improve-skills`, validation is the skill-conformance suite plus the create-skills RED-GREEN pressure test, and the later comparison signal is the next run's observed behavior. The canonical workflow is owned by `.specify/shared/workflow/self-improvement-workflow.md`; this section does not restate it. Creation is capability evidence only, never evidence of improvement.
+
+## Default Response
+- `no_args` (session-or-status-summary): 以自然语言给出「This skill can run periodic house-keeping on a target SDD project」的当前状态或可执行结果摘要；没有可汇总内容时如实说明；不打印 usage 矩阵。
+- `unclear_input` (one-clarifying-question): 只提出一个能区分意图的具体问题（目标或范围二选一），不猜测执行；回答后按本技能声明的入口继续。
+- `unattended` (honest-stop): 无人值守时如实说明缺少的输入与已完成范围后停止，不阻塞等待、不代为回答。
 
 ## Wrap-up
 

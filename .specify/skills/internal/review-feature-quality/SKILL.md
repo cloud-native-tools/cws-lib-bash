@@ -82,6 +82,13 @@ defect. What this section states is only the consequence a run has to enact:
 The dimension set is fixed and complete: a segment that judged fewer of them would answer a narrower
 question than the one it owes.
 
+**Decision behavior rules (owner by pointer).** The seven decision-governance behavior rules
+B-01…B-07 name `/speckit.review` surfaces (this artifact segment carries B-01, B-02, B-03,
+B-06 and shares B-04, B-05, B-07 with `/speckit.analyze`). Their statements, the per-rule
+surfaces and the machine/behavior boundary are owned by
+`.specify/shared/definitions/decision-definitions.md` § 强制边界 and reached by pointer, never
+restated and never claimed as machine-covered.
+
 1. **Completeness** — every member of the expected set exists, and each existing member carries the
    sections its own template requires.
 2. **Internal consistency** — no two artifacts state the same fact differently. A threshold, a count,
@@ -180,6 +187,13 @@ requirement still does not move that record, and the record does not move this s
   to it.
 - **Remediation is not this skill.** It produces verdicts and findings; repairing an artifact or the
   delta is a follow-up run's work.
+
+## Programmatic Contract
+- `invocation`: 以显式路径加载 `.specify/skills/internal/review-feature-quality/SKILL.md` 并遵照正文执行（不经人类聊天入口）
+- `inputs`: 见本技能 `## Input Contract`
+- `outputs`: 本技能正文声明的产出（报告 / 制品 / 写集），不产生声明之外的输出
+- `failure`: fail-closed：无法解析输入、制品无效或路径越界时停在本层并返回可行动错误；可执行体的退出码语义不变
+- `human_entry`: `/speckit.review`
 
 ## Wrap-up
 

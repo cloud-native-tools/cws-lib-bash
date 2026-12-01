@@ -110,7 +110,7 @@ write behaviour):
 |-------------|--------------------|
 | **Target artifact** | Resolved in Workflow step 3 — required and single in Special; may be a topic-seeded record in Informal |
 | **Write behaviour** | Every round writes through before the next is asked. Special edits the one target in place and **echoes the change back**; Informal **consolidates and organizes** the round into records, splitting or adding artifacts as the space takes shape |
-| **Ledger** | In a feature context `<REQUIREMENTS_DIR>/interview-log.md`; otherwise `.specify/memory/session/interview-<topic-slug>.md`. Holds the **decision records** (ID, `dependsOn`, artifact span) that retraction propagation runs on, plus the run mode in its header |
+| **Ledger** | In a feature context `<REQUIREMENTS_DIR>/interview-log.md`; otherwise `.specify/session/interview-<topic-slug>.md`. Holds the **decision records** (ID, `dependsOn`, artifact span) that retraction propagation runs on, plus the run mode in its header |
 | **Exit gate** | Per-mode convergence criterion above → present the consolidated understanding → **explicit user confirmation**; never act before it |
 | **Round budget** | **Unbounded** in both modes. This is the escalation target for capped flows; it stops when the criterion is met or the user stops it |
 
@@ -330,6 +330,13 @@ write behaviour):
   (`scripts:` slot), the User Input Protocol, the command's Positioning section, and the
   wrap-up lifecycle (Feedback, Documentation, Handoffs, next-command suggestions) are
   owned by the command template, not absorbed here.
+
+## Programmatic Contract
+- `invocation`: 以显式路径加载 `.specify/skills/internal/run-interview/SKILL.md` 并遵照正文执行（不经人类聊天入口）
+- `inputs`: 见本技能 `## Input Contract`
+- `outputs`: 本技能正文声明的产出（报告 / 制品 / 写集），不产生声明之外的输出
+- `failure`: fail-closed：无法解析输入、制品无效或路径越界时停在本层并返回可行动错误；可执行体的退出码语义不变
+- `human_entry`: `/speckit.interview`
 
 ## Wrap-up
 

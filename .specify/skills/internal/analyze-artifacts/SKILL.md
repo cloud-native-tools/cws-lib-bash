@@ -139,6 +139,13 @@ records) plus one checklist pass (H), the same-author delegation rule, the stale
 test, and the do-not-flag noise floor:
 [`./references/detection-and-severity.md`](./references/detection-and-severity.md).
 
+**Decision behavior rules (owner by pointer).** Three decision-governance behavior rules name
+`/speckit.analyze` as a review surface: B-04 (AI decision rigor), B-05 (rationale
+sufficiency) and B-07 (preservation-ruling adequacy for the three protected artifacts). Their
+statements, the full B roster and the machine/behavior boundary are owned by
+`.specify/shared/definitions/decision-definitions.md` § 强制边界 and reached by pointer, never
+restated and never claimed as machine-covered.
+
 **F — cross-clause contradictions.** Two clauses that impose mutually exclusive criteria on
 the same object MUST be reported as one `inconsistency` finding naming both clauses and the
 shared object — for example, one clause requires an artifact's whole-file hash to remain
@@ -214,6 +221,13 @@ observations, metrics, and the rerun delta when a prior report exists:
   itself across accumulated unit-run entries; this skill analyzes the current feature's
   spec chain. The boundary is owned by
   `.specify/shared/workflow/feedback-step.md` § *Mechanism boundary*.
+
+## Programmatic Contract
+- `invocation`: 以显式路径加载 `.specify/skills/internal/analyze-artifacts/SKILL.md` 并遵照正文执行（不经人类聊天入口）
+- `inputs`: 见本技能 `## Input Contract`
+- `outputs`: 本技能正文声明的产出（报告 / 制品 / 写集），不产生声明之外的输出
+- `failure`: fail-closed：无法解析输入、制品无效或路径越界时停在本层并返回可行动错误；可执行体的退出码语义不变
+- `human_entry`: `/speckit.analyze`
 
 ## Wrap-up
 

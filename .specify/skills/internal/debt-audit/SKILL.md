@@ -17,7 +17,7 @@ This skill never executes cleanup: data reclamation is `/speckit.sanitize`, mech
 
 ## Input Contract
 
-- **Scope**: the directory set named by `$ARGUMENTS`, else the framework-owned surfaces under `.specify/` (runtime state, specs, .specify/memory/history, .specify/scripts/templates, skills/agents/teams, root anchors).
+- **Scope**: the directory set named by `$ARGUMENTS`, else the framework-owned surfaces under `.specify/` (runtime state, specs, history, .specify/scripts/templates, skills/agents/teams, root anchors).
 - **Output**: the report directory named by `$ARGUMENTS`, else `.specify/studies/debt-audit-<YYYY-MM-DD>/` (`report.md` plus one `d-<n>-<domain>.md` per domain).
 - **Reuse baseline**: an optional previous register; every reused finding MUST be re-verified and re-classified (`resolved` / `still` / `changed` / `new`) — never copied forward as a fact.
 - **Dispatch carrier**: the local fork carrier (`.specify/scripts/bash/stage-runner.sh`) for same-family agents, the subprocess carrier for heterogeneous ones. The host-internal in-process subagent path is BANNED as a concurrency carrier.
@@ -27,11 +27,11 @@ This skill never executes cleanup: data reclamation is `/speckit.sanitize`, mech
 
 ### 1. Load context (before any scan)
 
-Read, by pointer: `.specify/shared/definitions/framework-map.md` (directory semantics), `.specify/shared/definitions/non-disposable-definitions.md` (disposition set and retention), `.specify/shared/guidelines/confirmation-gates.md` (destructive gates), `.specify/shared/definitions/one-source-of-truth.md` (fact ownership). Load the project's history knowledge (`history/`, `.specify/memory/knowledge/`, `register.md`, `features.md`). The agent repeats this load in each execution; this step exists so the partition is informed.
+Read, by pointer: `.specify/shared/definitions/framework-map.md` (directory semantics), `.specify/shared/definitions/non-disposable-definitions.md` (disposition set and retention), `.specify/shared/guidelines/confirmation-gates.md` (destructive gates), `.specify/shared/definitions/one-source-of-truth.md` (fact ownership). Load the project's history knowledge (`history/`, `knowledge/`, `register.md`, `features.md`). The agent repeats this load in each execution; this step exists so the partition is informed.
 
 ### 2. Partition into disjoint read domains
 
-Split the scope into domains whose read sets never intersect (e.g. runtime state + scratch, specs by number band, .specify/memory/history/register, code surfaces). Declare each domain's paths before dispatch. A path assigned to two domains is a dispatch defect.
+Split the scope into domains whose read sets never intersect (e.g. runtime state + scratch, specs by number band, history/register, code surfaces). Declare each domain's paths before dispatch. A path assigned to two domains is a dispatch defect.
 
 ### 3. Dispatch one sdd-debt-governor execution per domain
 
@@ -70,6 +70,13 @@ On user authorization: data reclamation goes to `/speckit.sanitize` (its lanes a
 - **The role definition is not this skill.** Method, evidence discipline, severity rubric, disposition vocabulary and boundaries live in `agents/sdd-debt-governor.agent.md`; this skill binds the invocation, not the behavior.
 - **No second registry.** The debt register is a report artifact; it is not a durable registry and grants nothing.
 - **The command surface is out of scope** in this release: the capability is skill-level; a slash-command wrapper is a separate, spec-gated decision.
+
+## Programmatic Contract
+- `invocation`: 以显式路径加载 `.specify/skills/internal/debt-audit/SKILL.md` 并遵照正文执行（不经人类聊天入口）
+- `inputs`: 见本技能 `## Input Contract`
+- `outputs`: 本技能正文声明的产出（报告 / 制品 / 写集），不产生声明之外的输出
+- `failure`: fail-closed：无法解析输入、制品无效或路径越界时停在本层并返回可行动错误；可执行体的退出码语义不变
+- `human_entry`: `none`（该机读面没有对应的人读入口）
 
 ## Wrap-up
 

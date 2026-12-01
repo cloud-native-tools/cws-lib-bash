@@ -3,6 +3,11 @@ name: {{SKILL_NAME}}
 description: |
   {{DESCRIPTION}}
 skill_id: "{{SKILL_ID}}"
+# REQUIRED — one of: external (human-facing) | internal (machine-facing).
+# The values' meaning and the closed vocabulary are owned by
+# shared/definitions/surface-interface-definitions.md; a missing or invalid value
+# makes the Skill non-conformant (the surface-interface checker names it).
+classification: <external|internal>
 ---
 
 <!--

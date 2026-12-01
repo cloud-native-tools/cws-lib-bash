@@ -1,0 +1,16 @@
+# Feature 109 prompt-adherence, contract C-010/C-011 — the closed reading-status literals (FR-018).
+# Derivation rule: .specify/shared/definitions/prompt-adherence-definitions.md § Reading Contract (status).
+# Observation states are NOT a sixth fact: they compose evidence-seven-states.yaml with the
+# run-determination `not_evaluated` literal at read time (contract C-014).
+# Read through .specify/scripts/python/declaration_reader.py; do not restate these members elsewhere.
+fact: prompt-adherence-reading-status
+kind: closed-set
+statement:
+  - complete
+  - partial
+  - no-data
+  - not-found
+consumers:
+  - .specify/scripts/python/prompt-adherence.py
+former_carriers: []
+note: "New to this tree with feature 109 (ported from the closed ai-harness specification 092); no earlier carrier exists in this repository."

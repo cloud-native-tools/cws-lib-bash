@@ -18,26 +18,38 @@
    - `--audience`：自由文本，只作用于表达层；空字符串或纯空白视为**未提供**（不拒收、不改变表达层缺省）。
    - `--force`：覆盖语义沿用既有契约（目标已存在时需要它）。
    - `--output` 的写入语义按模式分属：内容模式沿用既有契约；运行模式由 FR-024 独占拥有（扩展名封闭集、原子写、会话回显摘要）。
-5. **解析结果**：字段集 owner 是 `data-model.md` § E2 —— `tone`、`audience`、`file`、`inline`、`output`、`force`、`instruction_text`、`mode`、`reject_code`。`mode` 只有 `run` / `content` / `reject` 三值；不存在第四种或「模糊」形态。
+5. **解析结果**：字段集 owner 是**本文件**（`tone`、`audience`、`file`、`inline`、`output`、`force`、`instruction_text`、`options_present`、`mode`、`reject_code`；`data-model.md` § E2 只是 080 的 dated 设计记录，不再拥有本字段集）。`options_present` 是布尔：调用中出现任意已声明选项（`--tone` / `--audience` / `--file` / `--inline` / `--output` / `--force`）即为真。`mode` 取 `run` / `content` / `reject` / `session-summary` 四值；不存在第五种或「模糊」形态。
 
 解析不写任何文件、不派发、不读内容：它只产出一份 E2 结构。
 
 ## Mode Routing
 
-判定表是封闭的、按顺序求值，**顺序不可调换**（判据与 `reject_code` 封闭集的 owner 是 `data-model.md` § E2）：
+判定表是封闭的、按顺序求值，**顺序不可调换**；本表与 `mode` 字段域的 owner 是**本文件**（`reject_code` 取值集合的 owner 仍是 `data-model.md` § E2）。第 5 行按声明的 `options_present` 输入与第 4 行区分：
 
-| # | 内容源（`file`/`inline`） | 指令文本 | 判定 |
-|---|--------------------------|----------|------|
-| 1 | 有 | 非空 | `reject` / `both-sources-and-instruction` |
-| 2 | 有 | 空 | `content` |
-| 3 | 无 | 非空 | `run` |
-| 4 | 无 | 空 | `reject` / `no-input` |
+| # | 内容源（`file`/`inline`） | 指令文本 | 选项（`options_present`） | 判定 |
+|---|--------------------------|----------|--------------------------|------|
+| 1 | 有 | 非空 | — | `reject` / `both-sources-and-instruction` |
+| 2 | 有 | 空 | — | `content` |
+| 3 | 无 | 非空 | — | `run` |
+| 4 | 无 | 空 | 有 | `reject` / `no-input` |
+| 5 | 无 | 空 | 无 | `session-summary` |
 
 - **两者同现（第 1 行）**：内容源与非空指令同现时 MUST 拒绝并**点名两者**（源名与指令前缀）。MUST NOT 走「内容优先」或「指令优先」的任何猜测分支；该拒绝优先于其他路由判断。
 - **空内容源**：内容源自身为空或纯空白时按第 4 行走，拒绝为 `empty-input`——空内容不是内容。MUST NOT 因「有一个内容源参数」而落进内容模式。
 - **无输入（第 4 行）**：拒绝消息三项齐全——**用法行**、**支持的内容源**（`--file` / `--inline`）、**迁移提示整句**；MUST NOT 猜测用户意图。
 - **拒绝面**：任何拒绝路径 MUST NOT 产生派发、MUST NOT 留下占位、MUST NOT 写入任何文件；拒绝消息 MUST 含原因码对应的点名要素（表 owner 同上，本文件不复述触发条件）。
 - **内容模式**：走 `SKILL.md` 的 Stage 1–Stage 7；不派发执行体、不生成动作报告、不读取动作结果、不取得并发占位。
+- **无输入且无选项（第 5 行）**：内容源为空、指令为空、且调用未出现任何选项时进入 `session-summary`（§ Session Summary）。它与第 4 行唯一的区分是 `options_present`；仅有选项而无内容与指令的调用仍按第 4 行拒绝。
+
+## Session Summary
+
+`session-summary` 是第 5 行路由的**人读面分支**：无内容源、无指令、无选项时，汇总**当前会话**并以 `references/report-shape.md` 的**五节**报告形态呈现（Conclusion / Key Changes / Evidence / Risks & Limits / Next Steps）。
+
+- **事实锚点**：每条事实 MUST 来自可观察来源（本会话的轮次、读/写的路径、执行过的命令与读数），并携带锚点（`(turn N)` / `(path: …)` / `(command: …)`）；MUST NOT 编造或凭印象推断。
+- **空会话**：没有可汇总事实时，Conclusion MUST 如实写明「没有可汇总的内容」，Evidence 写 `none`；MUST NOT 输出空模板或成功形状的消息。
+- **边界**：本分支**不派发**执行体、**不取得并发占位**、**不写入任何文件**；报告只回会话，派发记录为 `dispatches: 0`。
+- **无人值守**：在无人值守运行中，本分支只如实给出会话摘要或说明缺少可汇总内容；不阻塞等待、不代为回答，随后停止。
+- **与拒绝路径的区分**：只有「无内容、无指令、无选项」进入本分支；任一选项在场而内容与指令皆空，仍按第 4 行 `no-input` 拒绝。
 
 ## Migration Hint
 

@@ -27,7 +27,12 @@
 
 ### 箭头标签
 
-箭头标签用**独立 text 元素**放在箭头中点上方 20–30px 处，颜色与箭头同色。（不用 containerId——箭头不是容器。）
+箭头（linear element）**可以**承载原生绑定文本：文本设 `"containerId": "<箭头id>"`，箭头 `boundElements` 登记 `{"id":"<文本id>","type":"text"}`——这对互指就是 Excalidraw 编辑器「给箭头加标签」的原生机制。
+
+实测（渲染服务真实 SVG）：箭头绑定文本由渲染端**重新定位到箭头 `points` 的中间顶点**（偶数点数取中间两点均值），写进场景的 x/y 不决定最终位置。因此：
+
+- 生成端 `.specify/scripts/generate-scene.py` 把标签盒按上述锚点计算并做**标签—组件碰撞门禁**（标签压到组件即生成失败）；
+- 回读端 `.specify/scripts/native-readback.py` 按同一锚点复测标签盒，并核对互指的两条引用确实存在（只有视觉相邻、没有互指的标签不算原生绑定）。
 
 ### 图片元素（少用）
 
@@ -39,7 +44,7 @@
 2. 调渲染服务转换为场景并保存（bash 片段，`${EXCALIDRAW_SERVER:-...}` 为 shell 变量展开）：
 
 ```bash
-curl -s -X POST "${EXCALIDRAW_SERVER:-http://127.0.0.1:8383}/mermaid-to-scene" \
+curl -s -X POST "${EXCALIDRAW_SERVER:-http://xuanji-render.aliyun-inc.com:9698}/mermaid-to-scene" \
   -H 'Content-Type: application/json' \
   -d "$(python3 -c 'import json,sys; print(json.dumps({"mermaid": open(sys.argv[1]).read()}))' 名称.mmd)" \
   > 名称.excalidraw

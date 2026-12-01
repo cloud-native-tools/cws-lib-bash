@@ -1,7 +1,7 @@
 ---
 description: 四段评审（过程/产物/实现/代码）+ 验收现实检查，出具评审记录
 ---
-<!-- AUTO-GENERATED from templates/commands/review.md — do not edit; edit the source template, then run scripts/python/regen-command-copies.py -->
+<!-- AUTO-GENERATED from templates/commands/review.md — do not edit; edit the source template, then run scripts/python/regen-command-copies.py [classification=external] -->
 > **Concurrency obligation（执行义务，按指针抵达）**: this command is an execution body — consider concurrency first, default to it when the class and capability allow, and, when serial, name a reason code and record the `requested` / `effective` / `effective_reason` reading. Authored text: `.specify/shared/definitions/subagent-definitions.md` § The Concurrency Obligation; class table: `.specify/shared/declarations/facts/concurrency-class.yaml`; reason codes: `.specify/shared/declarations/facts/serial-reason.yaml`; reading fields: `.specify/shared/declarations/facts/effective-concurrency.yaml`. This template restates none of their rules.
 
 ## User Input
@@ -142,7 +142,7 @@ This run judges exactly one status transition, `Implemented → Ready for Review
 
 ## Feedback boundary — friction only, four units, one unchanged closing set
 
-**Only framework friction may be posted.** A feedback entry records friction of the framework itself — a missing renderer, an ambiguous base, an insufficient non-interactive path, a receipt gap. A code defect found by the code segment MUST NOT be posted as a feedback entry: it stays in `code-review.md`, where its severity, file and line are meaningful, and this run posts nothing about it. The classification duty is written on two surfaces — this template and `.specify/skills/internal/code-review/SKILL.md` — so posting a code defect as feedback is a detectable violation of a written rule rather than a matter of taste. Entries land in the project-local store `.specify/memory/feedback/`; this composition adds no other destination.
+**Only framework friction may be posted.** A feedback entry records friction of the framework itself — a missing renderer, an ambiguous base, an insufficient non-interactive path, a receipt gap. A code defect found by the code segment MUST NOT be posted as a feedback entry: it stays in `code-review.md`, where its severity, file and line are meaningful, and this run posts nothing about it. The classification duty is written on two surfaces — this template and `.specify/skills/internal/code-review/SKILL.md` — so posting a code defect as feedback is a detectable violation of a written rule rather than a matter of taste. Entries land in the project-local store `.specify/feedback/`; this composition adds no other destination.
 
 **Four units, four records.** The unit census of one composed run is four units, not three and not two: this command (`/speckit.review`), the delegated process skill (`skill:review-sdd-process`), the carrier skill of the two middle segments (`skill:review-feature-quality`) and the delegated code skill (`skill:code-review`). All four share the run id and differ in `unit_id` — the key the feedback engine already uses — so none dedups, merges or truncates another. Each unit completes its own closing record: this command MUST NOT suppress any skill's wrap-up, MUST NOT write a skill's run determination on its behalf, and MUST NOT back-fill one after the fact. The count is a consequence, not a preference — every runtime-reachable segment carrier is a unit, so adding a carrier adds a unit rather than folding it into a neighbour to keep the number still.
 
@@ -166,3 +166,8 @@ This run judges exactly one status transition, `Implemented → Ready for Review
 **Before**: Run after `/speckit.implement` for complete artifact chain.
 
 **After**: Register every `REC-…` id coined in the report in `.specify/register.md` **in the same commit** as the report, using the register's existing pointer-row form (id → one-line meaning → report anchor → status). The register owns the row form; this command owns the registration obligation. Then apply improvements to the spec-kit sources (`.specify/templates/`, `commands/`, `.specify/scripts/`); optionally iterate requirements/plan.
+
+## Default Response
+- `no_args` (session-or-status-summary): 直接给出「四段评审（过程/产物/实现/代码）+ 验收现实检查，出具评审记录」的当前状态或最近结果摘要；没有记录时如实说明无可汇总内容，并给一个可执行的下一步；不打印 usage 矩阵。
+- `unclear_input` (one-clarifying-question): 只提出一个能区分意图的具体问题（对象或范围二选一），不猜测执行；回答后按本命令的常规入口继续。
+- `unattended` (honest-stop): 无人值守时如实说明缺少的输入与已完成范围后停止，不阻塞等待、不代为回答。

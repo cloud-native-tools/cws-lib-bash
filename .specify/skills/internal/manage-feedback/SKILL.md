@@ -112,7 +112,7 @@ prompt MUST NOT recommend it.
    `kind`, `slice`, `disposition`, `introspection_ref`, `partial`, `created`,
    `summary`, `path` — parse that shape, never a bare array.
 
-   **Read the routing backlog** (`.specify/memory/feedback/backlog.md`) — the single
+   **Read the routing backlog** (`.specify/feedback/backlog.md`) — the single
    carrier for findings prior consume runs routed but did not execute. Report how many
    rows are `open`, `open-unverified` and `carried-by-spec-*`. An `open-unverified` row
    is **not** a to-do: its underlying defect MUST be re-measured against current
@@ -175,7 +175,7 @@ prompt MUST NOT recommend it.
   improvement command — boundaries owned by
   `.specify/shared/guidelines/todo-in-context.md`, `.specify/templates/commands/requirements.md`,
   and `.specify/shared/workflow/self-improvement-workflow.md`, cited never restated):
-  one row per entry in `.specify/memory/feedback/backlog.md`, listed in the
+  one row per entry in `.specify/feedback/backlog.md`, listed in the
   digest report; an undecidable entry is reported `undecided` and kept for the
   next digest, never silently dropped. The digest report carries this run's hat
   and armed state plus how it was resolved, the entry count and disposition of
@@ -196,7 +196,7 @@ prompt MUST NOT recommend it.
 
 - Zero network operations of any kind (red line); `mark-submitted` remains local
   bookkeeping.
-- Path A operates on both stores — the local store `.specify/memory/feedback/` and the
+- Path A operates on both stores — the local store `.specify/feedback/` and the
   `feedback/` intake directory (read-only until A5's atomic cleanup). Path B operates
   only on the local store. Never edit store files by hand.
 - Exit code 2 from the engine is a verdict — report it, do not argue around it.
@@ -206,7 +206,7 @@ prompt MUST NOT recommend it.
   and how that was determined, how many items landed on each side, whether Path B was
   selected by judgment or taken on an explicit request, and any entry whose route the
   content analysis moved away from its `kind`-based first cut.
-- **Routed ≠ done**: `.specify/memory/feedback/backlog.md` is the single carrier for
+- **Routed ≠ done**: `.specify/feedback/backlog.md` is the single carrier for
   findings routed but not executed — read at inventory, written at A4, and a row
   closes only on evidence that its named owner file changed. The consume-log is a
   batch audit trail; it does not carry work forward.
@@ -232,6 +232,13 @@ prompt MUST NOT recommend it.
 - **Engine mechanics** (flag validation, report schema checks, exit codes, excluded
   counts) belong to `feedback-utils.py`; when this skill and the engine disagree, the
   engine's verdict wins (exit 2 is a verdict).
+
+## Programmatic Contract
+- `invocation`: 以显式路径加载 `.specify/skills/internal/manage-feedback/SKILL.md` 并遵照正文执行（不经人类聊天入口）
+- `inputs`: 见本技能 `## Input Contract`
+- `outputs`: 本技能正文声明的产出（报告 / 制品 / 写集），不产生声明之外的输出
+- `failure`: fail-closed：无法解析输入、制品无效或路径越界时停在本层并返回可行动错误；可执行体的退出码语义不变
+- `human_entry`: `/speckit.feedback`
 
 ## Wrap-up
 

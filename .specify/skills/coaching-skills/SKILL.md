@@ -131,7 +131,7 @@ nothing else is a precondition.
 - `run-id`: `YYYYMMDDTHHMMSSZ-<trainee-slug>` — a UTC timestamp plus the lowercase
   kebab slug of the resolved Trainee name. For a command Trainee the slug is the
   command name's kebab form (`/speckit.status` → `speckit-status`).
-- Run directory: `.specify/memory/coaching/<run-id>/`, created before the expectation
+- Run directory: `.specify/coaching/<run-id>/`, created before the expectation
   is written.
 - If the directory already exists the run fails closed naming the existing path;
   MUST NOT append a suffix and MUST NOT reuse the directory.
@@ -340,6 +340,11 @@ four artifact paths.
 
 ### Assets (`./assets/`)
 - No assets required.
+
+## Default Response
+- `no_args` (session-or-status-summary): 以自然语言给出「Coach a Skill or a slash-command (the Trainee) through one real work item: state the expec」的当前状态或可执行结果摘要；没有可汇总内容时如实说明；不打印 usage 矩阵。
+- `unclear_input` (one-clarifying-question): 只提出一个能区分意图的具体问题（目标或范围二选一），不猜测执行；回答后按本技能声明的入口继续。
+- `unattended` (honest-stop): 无人值守时如实说明缺少的输入与已完成范围后停止，不阻塞等待、不代为回答。
 
 ## Wrap-up
 
